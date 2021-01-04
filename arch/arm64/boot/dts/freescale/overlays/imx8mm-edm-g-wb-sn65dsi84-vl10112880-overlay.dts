@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: (GPL-2.0+ OR MIT)
+// SPDX-License-Identifier: (GPL-2.0 OR MIT)
 /*
  * Copyright 2020 TechNexion Ltd.
  *
@@ -17,16 +17,16 @@
 		target-path = "/";
 		__overlay__ {
 			regulators {
-				reg_lvds_pwr: regulator_lvdspwr {
+				reg_lvds_pwr {
 					regulator-always-on;
 				};
 
-				reg_lvds_backlight_pwr: regulator_lvdsblpwr {
+				reg_lvds_backlight_pwr {
 					regulator-always-on;
 				};
 			};
 
-			lvds_backlight: lvds_backlight {
+			lvds_backlight {
 				status = "okay";
 			};
 		};
