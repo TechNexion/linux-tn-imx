@@ -113,7 +113,7 @@
 						reg = <0x2a>;
 						interrupt-parent = <&gpio4>;
 						interrupts = <23 IRQ_TYPE_LEVEL_LOW>;
-						reset-gpios = <&gpio4 25 GPIO_ACTIVE_LOW>;
+						reset-gpios = <&adp5585gpio_vp 1 GPIO_ACTIVE_LOW>;
 						status = "okay";
 					};
 
