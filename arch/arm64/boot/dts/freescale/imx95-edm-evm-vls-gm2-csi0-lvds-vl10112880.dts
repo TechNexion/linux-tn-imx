@@ -192,7 +192,7 @@
 					data-lanes = <1 2 3 4>;
 					clock-lanes = <0>;
 					bus-type = <4>;
-					link-frequencies = /bits/ 64 <750000000>;
+					link-frequencies = /bits/ 64 <1250000000>;
 					remote-endpoint = <&mipi_csi0_ep>;
 				};
 			};
@@ -255,15 +255,13 @@
 					reset-gpios = <&cam_0_expander 4 GPIO_ACTIVE_HIGH>;
 					standby-gpios = <&cam_0_expander 2 GPIO_ACTIVE_HIGH>;
 
-					data-lanes = <4>;
-					data-frequency = <600>;
-					continuous-clock = <0>;
-
 					port {
 						cam_0_out: endpoint {
 							remote-endpoint = <&ser_0_csi_in>;
 							data-lanes = <1 2 3 4>;
 							clock-lanes = <0>;
+							clock-noncontinuous;
+							link-frequencies = /bits/ 64 <400000000>;
 						};
 					};
 				};
@@ -350,15 +348,13 @@
 					reset-gpios = <&cam_1_expander 4 GPIO_ACTIVE_HIGH>;
 					standby-gpios = <&cam_1_expander 2 GPIO_ACTIVE_HIGH>;
 
-					data-lanes = <4>;
-					data-frequency = <600>;
-					continuous-clock = <0>;
-
 					port {
 						cam_1_out: endpoint {
 							remote-endpoint = <&ser_1_csi_in>;
 							data-lanes = <1 2 3 4>;
 							clock-lanes = <0>;
+							clock-noncontinuous;
+							link-frequencies = /bits/ 64 <400000000>;
 						};
 					};
 				};
@@ -443,15 +439,13 @@
 					reset-gpios = <&cam_2_expander 4 GPIO_ACTIVE_HIGH>;
 					standby-gpios = <&cam_2_expander 2 GPIO_ACTIVE_HIGH>;
 
-					data-lanes = <4>;
-					data-frequency = <600>;
-					continuous-clock = <0>;
-
 					port {
 						cam_2_out: endpoint {
 							remote-endpoint = <&ser_2_csi_in>;
 							data-lanes = <1 2 3 4>;
 							clock-lanes = <0>;
+							clock-noncontinuous;
+							link-frequencies = /bits/ 64 <400000000>;
 						};
 					};
 				};
@@ -536,15 +530,13 @@
 					reset-gpios = <&cam_3_expander 4 GPIO_ACTIVE_HIGH>;
 					standby-gpios = <&cam_3_expander 2 GPIO_ACTIVE_HIGH>;
 
-					data-lanes = <4>;
-					data-frequency = <600>;
-					continuous-clock = <0>;
-
 					port {
 						cam_3_out: endpoint {
 							remote-endpoint = <&ser_3_csi_in>;
 							data-lanes = <1 2 3 4>;
 							clock-lanes = <0>;
+							clock-noncontinuous;
+							link-frequencies = /bits/ 64 <400000000>;
 						};
 					};
 				};
