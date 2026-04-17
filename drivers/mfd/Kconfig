@@ -1128,6 +1128,25 @@ config MFD_MAXIM_SERDES
 	help
 	  Allow some basic communication between serializer and deserializer drivers.
 
+config MFD_MAX96751
+	tristate "Analog Devices MAX96751 HDMI Serializer core support"
+	select MFD_CORE
+	select REGMAP
+	select MFD_MAXIM_SERDES
+	help
+	  Support for Analog Devices MAX96751 HDMI serializer. This
+	  serializer converts HDMI to dual Maxim Integrated’s GMSL 1
+	  or 2 high-speed serial link protocol.
+
+config MFD_MAX96751_I2C
+	tristate "Analog Devices MAX96751 HDMI Serializer with I2C"
+	depends on MFD_MAX96751
+	depends on I2C
+	select I2C_MUX
+	select REGMAP_I2C
+	help
+	  Support for Analog Devices MAX96752 HDMI serializer over I2C.
+
 config MFD_MAX96752
 	tristate "Analog Devices MAX96752 Deserializer core support"
 	select MFD_CORE

@@ -222,6 +222,13 @@ config DRM_LVDS_CODEC
 	  Support for transparent LVDS encoders and decoders that don't
 	  require any configuration.
 
+config DRM_MAX96751_HDMI
+	tristate "Analog Devices MAX96751 serializer HDMI bridge"
+	depends on DRM && OF && MFD_MAX96751
+	select DRM_KMS_HELPER
+	help
+	  This adds HDMI bridge support for the MAX96751 serializer chip.
+
 config DRM_MAX96752_LVDS
 	tristate "Analog Devices MAX96752 deserializer LVDS bridge"
 	depends on DRM && OF && MFD_MAX96752
