@@ -1669,6 +1669,7 @@ DTC_FLAGS_imx8mq-pico-wizard := -@
 DTC_FLAGS_imx8mp-tek := -@
 DTC_FLAGS_imx8mp-tep := -@
 DTC_FLAGS_imx95-edm-evm := -@
+DTC_FLAGS_imx95-edge-ai := -@
 DTC_FLAGS_imx93-axon-wb := -@
 DTC_FLAGS_imx93-edm-wb := -@
 DTC_FLAGS_imx93-pico-sk := -@
