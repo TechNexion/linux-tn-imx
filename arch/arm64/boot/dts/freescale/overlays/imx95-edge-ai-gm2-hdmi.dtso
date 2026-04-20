@@ -1,0 +1,283 @@
+// SPDX-License-Identifier: (GPL-2.0 OR MIT)
+/*
+ * Copyright 2026 TechNexion Ltd.
+ *
+ * Author: Ray Chang <ray.chang@technexion.com>
+ *
+ */
+
+/dts-v1/;
+/plugin/;
+
+#include <dt-bindings/interrupt-controller/irq.h>
+#include <dt-bindings/gpio/gpio.h>
+
+&{/} {
+	hdmi-connector {
+		compatible = "hdmi-connector";
+		label = "hdmi";
+		type = "a";
+
+		port {
+			hdmi_connector_in: endpoint {
+				remote-endpoint = <&max96752_lvds_a_out>;
+			};
+		};
+	};
+
+	reg_it6264_1v0: regulator-it6264-1v0 {
+		compatible = "regulator-fixed";
+		regulator-name = "it6264-1v0";
+		regulator-min-microvolt = <1000000>;
+		regulator-max-microvolt = <1000000>;
+		regulator-always-on;
+	};
+
+	reg_it6264_3v3: regulator-it6264-3v3 {
+		compatible = "regulator-fixed";
+		regulator-name = "it6264-3v3";
+		regulator-min-microvolt = <3300000>;
+		regulator-max-microvolt = <3300000>;
+		regulator-always-on;
+	};
+
+	reg_vdd_12v: regulator-vdd-12v {
+		compatible = "regulator-fixed";
+		regulator-name = "reg_vdd_12v";
+		regulator-min-microvolt = <12000000>;
+		regulator-max-microvolt = <12000000>;
+		enable-active-high;
+	};
+
+/*	sound-it6264 {
+		compatible = "simple-audio-card";
+		simple-audio-card,name = "it6264-hdmi";
+		simple-audio-card,mclk-fs = <256>;
+		simple-audio-card,mclk-clk-id = <1>;
+		simple-audio-card,format = "i2s";
+		simple-audio-card,bitclock-master = <&sound_master>;
+		simple-audio-card,frame-master = <&sound_master>;
+
+		sound_master: simple-audio-card,cpu {
+			sound-dai = <&sai5>;
+		};
+
+		simple-audio-card,codec {
+			sound-dai = <&ite_bridge>;
+		};
+	};*/
+};
+
+&displaymix_irqsteer {
+	status = "okay";
+};
+
+&display_pixel_link {
+	status = "okay";
+};
+
+&dpu {
+	status = "okay";
+};
+
+&ldb {
+	status = "okay";
+
+	channel@0 {
+		#address-cells = <1>;
+		#size-cells = <0>;
+		status = "okay";
+
+		port@1 {
+			reg = <1>;
+
+			lvds0_out: endpoint {
+				remote-endpoint = <&it6264_in_odd>;
+			};
+		};
+	};
+
+	channel@1 {
+		#address-cells = <1>;
+		#size-cells = <0>;
+		status = "okay";
+
+		port@1 {
+			reg = <1>;
+
+			lvds1_out: endpoint {
+				remote-endpoint = <&it6264_in_even>;
+			};
+		};
+	};
+};
+
+&ldb0_phy {
+	status = "okay";
+};
+
+&ldb1_phy {
+	status = "okay";
+};
+
+&lpi2c3 {
+	#address-cells = <1>;
+	#size-cells = <0>;
+	status = "okay";
+
+	ite_bridge: lvds-to-hdmi-bridge@4c {
+		compatible = "ite,it6264";
+		reg = <0x4c>;
+		ivdd10-supply = <&reg_it6264_1v0>;
+		ovdd1833-supply = <&reg_it6264_3v3>;
+		ovdd33-supply = <&reg_it6264_3v3>;
+		tpvcc10-supply = <&reg_it6264_1v0>;
+		tpvcc33-supply = <&reg_it6264_3v3>;
+		tdvdd10-supply = <&reg_it6264_1v0>;
+		tavcc10-supply = <&reg_it6264_1v0>;
+		avcc10-supply = <&reg_it6264_1v0>;
+		avcc33-supply = <&reg_it6264_3v3>;
+		apvcc10-supply = <&reg_it6264_1v0>;
+		apvcc33-supply = <&reg_it6264_3v3>;
+		data-mapping = "jeida-24";
+		#sound-dai-cells = <0>;
+
+		ports {
+			#address-cells = <1>;
+			#size-cells = <0>;
+
+			port@0 {
+				reg = <0>;
+				dual-lvds-odd-pixels;
+
+				it6264_in_odd: endpoint {
+					remote-endpoint = <&lvds0_out>;
+				};
+			};
+
+			port@1 {
+				reg = <1>;
+				dual-lvds-even-pixels;
+
+				it6264_in_even: endpoint {
+					remote-endpoint = <&lvds1_out>;
+				};
+			};
+
+			port@2 {
+				reg = <2>;
+
+				it6264_out2: endpoint {
+					remote-endpoint = <&max96751_hdmi_a_in>;
+				};
+			};
+		};
+	};
+
+	max96751: hdmi_serializer@60 {
+		#address-cells = <1>;
+		#size-cells = <0>;
+
+		compatible = "maxim,max96751";
+		reg = <0x60>;
+		pinctrl-0 = <&pinctrl_gmslrst>;
+		pinctrl-names = "default";
+		v12p0-supply = <&reg_vdd_12v>;
+		status = "okay";
+
+		reset-gpios = <&gpio2 8 GPIO_ACTIVE_LOW>;
+
+		maxim,gmsl-links-types = <2 0>;
+		maxim,gmsl2-link-speed = <6>;
+
+		max96751_hdmi_bridge@0 {
+			reg = <0>;
+
+			compatible = "maxim,max96751-hdmi";
+
+			port {
+				#address-cells = <1>;
+				#size-cells = <0>;
+
+				max96751_hdmi_a_in: endpoint@0 {
+					reg = <0>;
+
+					remote-endpoint = <&it6264_out2>;
+				};
+
+				max96751_video_out: endpoint@1 {
+					reg = <1>;
+
+					remote-endpoint = <&max96752_video_in>;
+				};
+			};
+		};
+
+		i2c-mux {
+			#address-cells = <1>;
+			#size-cells = <0>;
+
+			/* gmsl a */
+			i2c@0 {
+				#address-cells = <1>;
+				#size-cells = <0>;
+
+				reg = <0>;
+
+				max96752: hdmi_deserializer@48 {
+					compatible = "maxim,max96752";
+					reg = <0x48>;
+					status = "okay";
+
+					maxim,gmsl2-link-speed = <6>;
+
+					max96752_lvds_bridge {
+						compatible = "maxim,max96752-lvds";
+
+						data-mapping = "vesa-24";
+						maxim,oldi-ssr = <2>;
+						maxim,dual-channel;
+
+						port {
+							#address-cells = <1>;
+							#size-cells = <0>;
+
+							max96752_video_in: endpoint@0 {
+								reg = <0>;
+
+								remote-endpoint = <&max96751_video_out>;
+							};
+
+							max96752_lvds_a_out: endpoint@1 {
+								reg = <1>;
+
+								remote-endpoint = <&hdmi_connector_in>;
+							};
+						};
+					};
+
+					i2c-gate {
+						#address-cells = <1>;
+						#size-cells = <0>;
+					};
+				};
+			};
+		};
+	};
+};
+
+&pixel_interleaver {
+	#address-cells = <1>;
+	#size-cells = <0>;
+	status = "okay";
+
+	channel@0 {
+		reg = <0>;
+		status = "okay";
+	};
+};
+
+/*&sai5 {
+	#sound-dai-cells = <0>;
+	status = "okay";
+};*/

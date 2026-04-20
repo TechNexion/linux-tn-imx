@@ -50,18 +50,6 @@
 		status = "okay";
 	};
 
-	hdmi-connector {
-		compatible = "hdmi-connector";
-		label = "hdmi";
-		type = "a";
-
-		port {
-			hdmi_connector_in: endpoint {
-				remote-endpoint = <&it6264_out>;
-			};
-		};
-	};
-
 	leds {
 		compatible = "gpio-leds";
 		pinctrl-0 = <&pinctrl_led>;
@@ -233,19 +221,7 @@
 	};
 };
 
-&displaymix_irqsteer {
-	status = "okay";
-};
-
-&display_pixel_link {
-	status = "okay";
-};
-
 &dphy_rx {
-	status = "okay";
-};
-
-&dpu {
 	status = "okay";
 };
 
@@ -304,50 +280,9 @@
 };
 
 &ldb {
-	#address-cells = <1>;
-	#size-cells = <0>;
 	assigned-clocks = <&scmi_clk IMX95_CLK_LDBPLL_VCO>,
 			  <&scmi_clk IMX95_CLK_LDBPLL>;
 	assigned-clock-rates = <4158000000>, <1039500000>;
-	status = "okay";
-
-	channel@0 {
-		#address-cells = <1>;
-		#size-cells = <0>;
-		reg = <0>;
-		status = "okay";
-
-		port@1 {
-			reg = <1>;
-
-			lvds0_out: endpoint {
-				remote-endpoint = <&it6264_in_odd>;
-			};
-		};
-	};
-
-	channel@1 {
-		#address-cells = <1>;
-		#size-cells = <0>;
-		reg = <1>;
-		status = "okay";
-
-		port@1 {
-			reg = <1>;
-
-			lvds1_out: endpoint {
-				remote-endpoint = <&it6264_in_even>;
-			};
-		};
-	};
-};
-
-&ldb0_phy {
-	status = "okay";
-};
-
-&ldb1_phy {
-	status = "okay";
 };
 
 &lpi2c2 {
@@ -408,42 +343,6 @@
 	clock-frequency = <100000>;
 	pinctrl-0 = <&pinctrl_lpi2c3>;
 	pinctrl-names = "default";
-	status = "okay";
-
-	lvds-to-hdmi-bridge@4c {
-		compatible = "ite,it6264";
-		reg = <0x4c>;
-		split-mode;
-
-		ports {
-			#address-cells = <1>;
-			#size-cells = <0>;
-
-			port@0 {
-				reg = <0>;
-				dual-lvds-odd-pixels;
-				it6264_in_odd: endpoint {
-					remote-endpoint = <&lvds0_out>;
-				};
-			};
-
-			port@1 {
-				reg = <1>;
-				dual-lvds-even-pixels;
-				it6264_in_even: endpoint {
-					remote-endpoint = <&lvds1_out>;
-				};
-			};
-
-			port@2 {
-				reg = <2>;
-
-				it6264_out: endpoint {
-					remote-endpoint = <&hdmi_connector_in>;
-				};
-			};
-		};
-	};
 };
 
 &lpi2c4 {
@@ -580,11 +479,9 @@
 	assigned-clock-rates = <3932160000>,
 			       <3612672000>, <393216000>,
 			       <361267200>, <12288000>;
-	#sound-dai-cells = <0>;
 	pinctrl-0 = <&pinctrl_sai5>;
 	pinctrl-names = "default";
 	fsl,sai-mclk-direction-output;
-	status = "okay";
 };
 
 &thermal_zones {
@@ -772,6 +669,12 @@
 		fsl,pins = <
 			IMX95_PAD_CCM_CLKO3__CAN3_TX			0x39e
 			IMX95_PAD_CCM_CLKO4__CAN3_RX			0x39e
+		>;
+	};
+
+	pinctrl_gmslrst: gmslrstgrp {
+		fsl,pins = <
+			IMX95_PAD_GPIO_IO08__GPIO2_IO_BIT8		0x31e
 		>;
 	};
 
