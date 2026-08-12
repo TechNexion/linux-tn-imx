@@ -840,6 +840,18 @@ config VIDEO_TEVS
 	  This is a Video4Linux2 sensor driver for the TechNexion
 	  TEVS camera sensor with a MIPI CSI-2 interface.
 
+config VIDEO_TEVR
+	tristate "TechNexion TEVR sensor support"
+	depends on OF
+	depends on GPIOLIB && I2C && VIDEO_V4L2_SUBDEV_API
+	depends on MEDIA_CAMERA_SUPPORT
+	select V4L2_FWNODE
+	select V4L2_CCI_I2C
+	default y
+	help
+	  This is a Video4Linux2 sensor driver for the TechNexion
+	  TEVR camera sensor with a MIPI CSI-2 interface.
+
 source "drivers/media/i2c/ccs/Kconfig"
 source "drivers/media/i2c/et8ek8/Kconfig"
 source "drivers/media/i2c/ox05b1s/Kconfig"
