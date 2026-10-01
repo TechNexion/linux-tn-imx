@@ -3,6 +3,7 @@
 #include <linux/kernel.h>
 
 #define SENSOR_CHIP_ID_ONSEMI_AR0830        0x0553
+#define SENSOR_CHIP_ID_ONSEMI_AR0544        0x0453
 
 struct resolution {
     unsigned int width;
@@ -14,6 +15,16 @@ struct resolution {
 /* AR0830 default setting for 4 data lanes and data frequency 750 MHz */
 static struct resolution ar0830_res_list[] = {
     { .width = 3840, .height = 2160, .framerates = 30, .mode = 0 },
+};
+
+/*
+ * AR0544 full resolution, matching the TEVS-AR0544 entry in
+ * drivers/media/i2c/tevs/tevs_tbls.h. TEVR reads exposure/gain/timing live
+ * from the MCU at probe time, so unlike tevs this table only needs to list
+ * the resolution(s) the MCU exposes, not per-mode register values.
+ */
+static struct resolution ar0544_res_list[] = {
+    { .width = 2592, .height = 1944, .framerates = 24, .mode = 0 },
 };
 
 struct sensor_info {
@@ -32,6 +43,16 @@ static struct sensor_info tevr_sensor_table[] = {
        * directly in pixel_rate units (active pixels + horizontal blanking),
        * so no scaling is needed. The old table returned twice that, hence
        * this used to be 2; keeping the /2 makes HBLANK go negative.
+       */
+      .multiple_of_llpck = 1 },
+    { .chip_id = SENSOR_CHIP_ID_ONSEMI_AR0544,
+      .res_list = ar0544_res_list,
+      .res_list_size = ARRAY_SIZE(ar0544_res_list),
+      /*
+       * Carried over from the AR0830 entry above (same MCU command table
+       * convention), not yet confirmed against real AR0544 MCU firmware.
+       * Verify by reading LINE_LENGTH_PCK/FRAME_LENGTH_LINES/FRAMES_PER_SECOND
+       * back once the module is on the board, same as notes/tevr-hblank-llpck-rootcause.md.
        */
       .multiple_of_llpck = 1 },
 };
