@@ -1267,6 +1267,14 @@ static int tevr_init_controls(struct tevr *tevr)
     return 0;
 
 error:
+    /*
+     * The v4l2_ctrl_new_*() failure paths jump here without touching ret,
+     * so it may still hold the 0 from the last successful cci_read(). Make
+     * sure probe sees a failure instead of finalizing a freed handler.
+     */
+    if (!ret)
+        ret = ctrl_hdlr->error ? : -EINVAL;
+
     if (ctrl_hdlr->error)
         dev_err_probe(&client->dev, ctrl_hdlr->error, "Control init failed\n");
 
