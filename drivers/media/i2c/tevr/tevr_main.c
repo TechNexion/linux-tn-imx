@@ -91,83 +91,96 @@
 #define TEVR_REG_HEADER_62                          CCI_REG16(0x407A)
 #define TEVR_REG_HEADER_63                          CCI_REG16(0x407C)
 
-/* Define host command register of sensor control page */
+/*
+ * Define host command register of sensor control page.
+ *
+ * Addresses follow the re-adjusted TEVR MCU I2C command table
+ * (TEVR_Hos_I2C_register_table.xlsx, "Sensor_Control_Page"): the command
+ * offset is a real byte offset, so 16-bit fields are 2 apart and each u32
+ * value occupies an MSB/LSB pair of adjacent 16-bit registers.
+ *
+ * MODE_SELECT, IMAGE_MODES, TRIGGER_MODES, IMAGE_ORIENTATION, CSI_LANE_MODE
+ * and STANDBY_CONTROLLED_BY_GPI are single-byte commands: the MCU consumes
+ * one payload byte and ignores the rest, so a 16-bit write of value 0x0001
+ * lands the leading 0x00 and leaves the sensor in standby. They must stay
+ * CCI_REG8 even though the command table lists them on 16-bit-spaced offsets.
+ */
 #define TEVR_REG_SENSOR_MODE_SELECT                 CCI_REG8(0x6000)
 #define TEVR_SENSOR_MODE_STANDBY                    (0x00)
 #define TEVR_SENSOR_MODE_STREAMING                  (0x01)
-#define TEVR_REG_SENSOR_X_OUTPUT_SIZE               CCI_REG16(0x6001)
-#define TEVR_REG_SENSOR_Y_OUTPUT_SIZE               CCI_REG16(0x6002)
-#define TEVR_REG_SENSOR_X_OUTPUT_OFFSET             CCI_REG16(0x6003)
-#define TEVR_REG_SENSOR_Y_OUTPUT_OFFSET             CCI_REG16(0x6004)
-#define TEVR_REG_SENSOR_EXPOSURE_T1                 CCI_REG32(0x6005)
-#define TEVR_REG_SENSOR_EXPOSURE_T1_MAX             CCI_REG32(0x6006)
-#define TEVR_REG_SENSOR_EXPOSURE_T1_MIN             CCI_REG32(0x6007)
-#define TEVR_REG_SENSOR_EXPOSURE_T2                 CCI_REG32(0x6008)
-#define TEVR_REG_SENSOR_EXPOSURE_T2_MAX             CCI_REG32(0x6009)
-#define TEVR_REG_SENSOR_EXPOSURE_T2_MIN             CCI_REG32(0x600A)
-#define TEVR_REG_SENSOR_T1_TO_T2_DIST_CTRL          CCI_REG16(0x600B)
-#define TEVR_REG_SENSOR_DIGITAL_GAIN_T1             CCI_REG16(0x600C)
-#define TEVR_REG_SENSOR_DIGITAL_GAIN_T1_MAX         CCI_REG16(0x600D)
-#define TEVR_REG_SENSOR_DIGITAL_GAIN_T1_MIN         CCI_REG16(0x600E)
-#define TEVR_REG_SENSOR_DIGITAL_GAIN_T2             CCI_REG16(0x600F)
-#define TEVR_REG_SENSOR_DIGITAL_GAIN_T2_MAX         CCI_REG16(0x6010)
-#define TEVR_REG_SENSOR_DIGITAL_GAIN_T2_MIN         CCI_REG16(0x6011)
-#define TEVR_REG_SENSOR_TEST_PATTERN_MODES          CCI_REG16(0x6012)
+#define TEVR_REG_SENSOR_X_OUTPUT_SIZE               CCI_REG16(0x6002)
+#define TEVR_REG_SENSOR_Y_OUTPUT_SIZE               CCI_REG16(0x6004)
+#define TEVR_REG_SENSOR_X_OUTPUT_OFFSET             CCI_REG16(0x6006)
+#define TEVR_REG_SENSOR_Y_OUTPUT_OFFSET             CCI_REG16(0x6008)
+#define TEVR_REG_SENSOR_EXPOSURE_T1                 CCI_REG32(0x600A)
+#define TEVR_REG_SENSOR_EXPOSURE_T1_MAX             CCI_REG32(0x600E)
+#define TEVR_REG_SENSOR_EXPOSURE_T1_MIN             CCI_REG32(0x6012)
+#define TEVR_REG_SENSOR_EXPOSURE_T2                 CCI_REG32(0x6016)
+#define TEVR_REG_SENSOR_EXPOSURE_T2_MAX             CCI_REG32(0x601A)
+#define TEVR_REG_SENSOR_EXPOSURE_T2_MIN             CCI_REG32(0x601E)
+#define TEVR_REG_SENSOR_T1_TO_T2_DIST_CTRL          CCI_REG16(0x6022)
+#define TEVR_REG_SENSOR_DIGITAL_GAIN_T1             CCI_REG16(0x6024)
+#define TEVR_REG_SENSOR_DIGITAL_GAIN_T1_MAX         CCI_REG16(0x6026)
+#define TEVR_REG_SENSOR_DIGITAL_GAIN_T1_MIN         CCI_REG16(0x6028)
+#define TEVR_REG_SENSOR_DIGITAL_GAIN_T2             CCI_REG16(0x602A)
+#define TEVR_REG_SENSOR_DIGITAL_GAIN_T2_MAX         CCI_REG16(0x602C)
+#define TEVR_REG_SENSOR_DIGITAL_GAIN_T2_MIN         CCI_REG16(0x602E)
+#define TEVR_REG_SENSOR_TEST_PATTERN_MODES          CCI_REG16(0x6030)
 #define TEVR_TEST_PATTERN_DISABLE                   (0)
 #define TEVR_TEST_PATTERN_SOLID_COLOR               (1)
 #define TEVR_TEST_PATTERN_COLOR_BARS                (2)
 #define TEVR_TEST_PATTERN_GREY_COLOR                (3)
 #define TEVR_TEST_PATTERN_PN9                       (4)
 #define TEVR_TEST_PATTERN_COLOR_TILE                (5)
-#define TEVR_REG_TEST_DATA_RED                      CCI_REG16(0x6013)
-#define TEVR_REG_TEST_DATA_GREENR                   CCI_REG16(0x6014)
-#define TEVR_REG_TEST_DATA_BLUE                     CCI_REG16(0x6015)
-#define TEVR_REG_TEST_DATA_GREENB                   CCI_REG16(0x6016)
-#define TEVR_REG_TEST_DATA_COLOR_MAX                CCI_REG16(0x6017)
-#define TEVR_REG_TEST_DATA_COLOR_MIN                CCI_REG16(0x6018)
-#define TEVR_REG_IMAGE_MODES                        CCI_REG8(0x6019)
-#define TEVR_REG_TRIGGER_MODES                      CCI_REG8(0x601A)
-#define TEVR_REG_MIPI_DATA_RATE                     CCI_REG16(0x601B)
-#define TEVR_REG_DIGITAL_GAIN_GREENR                CCI_REG16(0x601C)
-#define TEVR_REG_DIGITAL_GAIN_BLUE                  CCI_REG16(0x601D)
-#define TEVR_REG_DIGITAL_GAIN_RED                   CCI_REG16(0x601E)
-#define TEVR_REG_DIGITAL_GAIN_GREENB                CCI_REG16(0x601F)
-#define TEVR_REG_DIGITAL_GAIN_COLOR_MAX             CCI_REG16(0x6020)
-#define TEVR_REG_DIGITAL_GAIN_COLOR_MIN             CCI_REG16(0x6021)
-#define TEVR_REG_SHORT_DIGITAL_GAIN_GREENR          CCI_REG16(0x6022)
-#define TEVR_REG_SHORT_DIGITAL_GAIN_BLUE            CCI_REG16(0x6023)
-#define TEVR_REG_SHORT_DIGITAL_GAIN_RED             CCI_REG16(0x6024)
-#define TEVR_REG_SHORT_DIGITAL_GAIN_GREENB          CCI_REG16(0x6025)
-#define TEVR_REG_SHORT_DIGITAL_GAIN_COLOR_MAX       CCI_REG16(0x6026)
-#define TEVR_REG_SHORT_DIGITAL_GAIN_COLOR_MIN       CCI_REG16(0x6027)
-#define TEVR_REG_IMAGE_ORIENTATION                  CCI_REG8(0x6028)
-#define TEVR_REG_SENSOR_FRAME_LENGTH_LINES          CCI_REG16(0x6029)
-#define TEVR_REG_SENSOR_FRAME_LENGTH_LINES_MAX      CCI_REG16(0x602A)
-#define TEVR_REG_SENSOR_FRAME_LENGTH_LINES_MIN      CCI_REG16(0x602B)
-#define TEVR_REG_SENSOR_LINE_LENGTH_PCK             CCI_REG16(0x602C)
-#define TEVR_REG_SENSOR_LINE_LENGTH_PCK_MAX         CCI_REG16(0x602D)
-#define TEVR_REG_SENSOR_LINE_LENGTH_PCK_MIN         CCI_REG16(0x602E)
-#define TEVR_REG_SENSOR_CSI_LANE_MODE               CCI_REG8(0x602F)
-#define TEVR_REG_SENSOR_FRAME_COUNT                 CCI_REG16(0x6030)
-#define TEVR_REG_SENSOR_STANDBY_CONTROLLED_BY_GPI   CCI_REG8(0x6031)
-#define TEVR_REG_SENSOR_VT_PIX_CLK_DIV              CCI_REG16(0x6032)
-#define TEVR_REG_SENSOR_VT_SYS_CLK_DIV              CCI_REG16(0x6033)
-#define TEVR_REG_SENSOR_VT_PRE_PLL_CLK_DIV          CCI_REG16(0x6034)
-#define TEVR_REG_SENSOR_VT_PLL_MULTIPLIER           CCI_REG16(0x6035)
-#define TEVR_REG_SENSOR_OP_PIX_CLK_DIV              CCI_REG16(0x6036)
-#define TEVR_REG_SENSOR_OP_SYS_CLK_DIV              CCI_REG16(0x6037)
-#define TEVR_REG_SENSOR_OP_PRE_PLL_CLK_DIV          CCI_REG16(0x6038)
-#define TEVR_REG_SENSOR_OP_PLL_MULTIPLIER           CCI_REG16(0x6039)
-#define TEVR_REG_SENSOR_FRAMES_PER_SECOND           CCI_REG16(0x603A)
-#define TEVR_REG_SENSOR_VT_PIXEL_CLOCK              CCI_REG32(0x603B)
-#define TEVR_REG_SENSOR_OP_PIXEL_CLOCK              CCI_REG32(0x603C)
-#define TEVR_REG_SENSOR_ANALOGUE_GAIN_T1            CCI_REG16(0x603D)
-#define TEVR_REG_SENSOR_ANALOGUE_GAIN_T1_MAX        CCI_REG16(0x603E)
-#define TEVR_REG_SENSOR_ANALOGUE_GAIN_T1_MIN        CCI_REG16(0x603F)
-#define TEVR_REG_SENSOR_ANALOGUE_GAIN_T2            CCI_REG16(0x6040)
-#define TEVR_REG_SENSOR_ANALOGUE_GAIN_T2_MAX        CCI_REG16(0x6041)
-#define TEVR_REG_SENSOR_ANALOGUE_GAIN_T2_MIN        CCI_REG16(0x6042)
-#define TEVR_REG_SENSOR_CSI_DATA_FORMAT             CCI_REG16(0x6043)
+#define TEVR_REG_TEST_DATA_RED                      CCI_REG16(0x6032)
+#define TEVR_REG_TEST_DATA_GREENR                   CCI_REG16(0x6034)
+#define TEVR_REG_TEST_DATA_BLUE                     CCI_REG16(0x6036)
+#define TEVR_REG_TEST_DATA_GREENB                   CCI_REG16(0x6038)
+#define TEVR_REG_TEST_DATA_COLOR_MAX                CCI_REG16(0x603A)
+#define TEVR_REG_TEST_DATA_COLOR_MIN                CCI_REG16(0x603C)
+#define TEVR_REG_IMAGE_MODES                        CCI_REG8(0x603E)
+#define TEVR_REG_TRIGGER_MODES                      CCI_REG8(0x6040)
+#define TEVR_REG_MIPI_DATA_RATE                     CCI_REG16(0x6042)
+#define TEVR_REG_DIGITAL_GAIN_GREENR                CCI_REG16(0x6044)
+#define TEVR_REG_DIGITAL_GAIN_BLUE                  CCI_REG16(0x6046)
+#define TEVR_REG_DIGITAL_GAIN_RED                   CCI_REG16(0x6048)
+#define TEVR_REG_DIGITAL_GAIN_GREENB                CCI_REG16(0x604A)
+#define TEVR_REG_DIGITAL_GAIN_COLOR_MAX             CCI_REG16(0x604C)
+#define TEVR_REG_DIGITAL_GAIN_COLOR_MIN             CCI_REG16(0x604E)
+#define TEVR_REG_SHORT_DIGITAL_GAIN_GREENR          CCI_REG16(0x6050)
+#define TEVR_REG_SHORT_DIGITAL_GAIN_BLUE            CCI_REG16(0x6052)
+#define TEVR_REG_SHORT_DIGITAL_GAIN_RED             CCI_REG16(0x6054)
+#define TEVR_REG_SHORT_DIGITAL_GAIN_GREENB          CCI_REG16(0x6056)
+#define TEVR_REG_SHORT_DIGITAL_GAIN_COLOR_MAX       CCI_REG16(0x6058)
+#define TEVR_REG_SHORT_DIGITAL_GAIN_COLOR_MIN       CCI_REG16(0x605A)
+#define TEVR_REG_IMAGE_ORIENTATION                  CCI_REG8(0x605C)
+#define TEVR_REG_SENSOR_FRAME_LENGTH_LINES          CCI_REG16(0x605E)
+#define TEVR_REG_SENSOR_FRAME_LENGTH_LINES_MAX      CCI_REG16(0x6060)
+#define TEVR_REG_SENSOR_FRAME_LENGTH_LINES_MIN      CCI_REG16(0x6062)
+#define TEVR_REG_SENSOR_LINE_LENGTH_PCK             CCI_REG16(0x6064)
+#define TEVR_REG_SENSOR_LINE_LENGTH_PCK_MAX         CCI_REG16(0x6066)
+#define TEVR_REG_SENSOR_LINE_LENGTH_PCK_MIN         CCI_REG16(0x6068)
+#define TEVR_REG_SENSOR_CSI_LANE_MODE               CCI_REG8(0x606A)
+#define TEVR_REG_SENSOR_FRAME_COUNT                 CCI_REG16(0x606C)
+#define TEVR_REG_SENSOR_STANDBY_CONTROLLED_BY_GPI   CCI_REG8(0x606E)
+#define TEVR_REG_SENSOR_VT_PIX_CLK_DIV              CCI_REG16(0x6070)
+#define TEVR_REG_SENSOR_VT_SYS_CLK_DIV              CCI_REG16(0x6072)
+#define TEVR_REG_SENSOR_VT_PRE_PLL_CLK_DIV          CCI_REG16(0x6074)
+#define TEVR_REG_SENSOR_VT_PLL_MULTIPLIER           CCI_REG16(0x6076)
+#define TEVR_REG_SENSOR_OP_PIX_CLK_DIV              CCI_REG16(0x6078)
+#define TEVR_REG_SENSOR_OP_SYS_CLK_DIV              CCI_REG16(0x607A)
+#define TEVR_REG_SENSOR_OP_PRE_PLL_CLK_DIV          CCI_REG16(0x607C)
+#define TEVR_REG_SENSOR_OP_PLL_MULTIPLIER           CCI_REG16(0x607E)
+#define TEVR_REG_SENSOR_FRAMES_PER_SECOND           CCI_REG16(0x6080)
+#define TEVR_REG_SENSOR_VT_PIXEL_CLOCK              CCI_REG32(0x6082)
+#define TEVR_REG_SENSOR_OP_PIXEL_CLOCK              CCI_REG32(0x6086)
+#define TEVR_REG_SENSOR_ANALOGUE_GAIN_T1            CCI_REG16(0x608A)
+#define TEVR_REG_SENSOR_ANALOGUE_GAIN_T1_MAX        CCI_REG16(0x608C)
+#define TEVR_REG_SENSOR_ANALOGUE_GAIN_T1_MIN        CCI_REG16(0x608E)
+#define TEVR_REG_SENSOR_ANALOGUE_GAIN_T2            CCI_REG16(0x6090)
+#define TEVR_REG_SENSOR_ANALOGUE_GAIN_T2_MAX        CCI_REG16(0x6092)
+#define TEVR_REG_SENSOR_ANALOGUE_GAIN_T2_MIN        CCI_REG16(0x6094)
+#define TEVR_REG_SENSOR_CSI_DATA_FORMAT             CCI_REG16(0x6096)
 
 #define DEFAULT_HEADER_VERSION                      (3)
 #define TEVR_BOOT_TIME                              (800)
@@ -803,6 +816,14 @@ static const int tevr_test_pattern_val[] = {
     TEVR_TEST_PATTERN_COLOR_TILE,
 };
 
+/* Solid-pattern test data registers, in V4L2_CID_TEST_PATTERN_RED..GREENB order */
+static const u32 tevr_test_data_regs[] = {
+    TEVR_REG_TEST_DATA_RED,
+    TEVR_REG_TEST_DATA_GREENR,
+    TEVR_REG_TEST_DATA_BLUE,
+    TEVR_REG_TEST_DATA_GREENB,
+};
+
 static const char *const bsl_mode_strings[] = {
     "Normal Mode",
     "Bootstrap Mode",
@@ -1194,8 +1215,8 @@ static int tevr_init_controls(struct tevr *tevr)
 
     max = val;
 
-    for (i = 0; i < 4; i++) {
-        ret = cci_read(tevr->regmap, TEVR_REG_TEST_DATA_RED + i, &val, NULL);
+    for (i = 0; i < ARRAY_SIZE(tevr_test_data_regs); i++) {
+        ret = cci_read(tevr->regmap, tevr_test_data_regs[i], &val, NULL);
 
         if (ret) {
             dev_err(&client->dev, "%s() cci_read() TEVR_REG_TEST_DATA_COLOR_MIN fail. Error code: %d\n", __func__, ret);
@@ -1468,7 +1489,7 @@ static int tevr_probe(struct i2c_client *client)
     int i = ARRAY_SIZE(tevr_sensor_table);
     int ret;
 
-    dev_info(dev, "%s() device node: %s\n", __func__,
+    dev_info(dev, "%s, as module device node: %s\n", __func__,
          client->dev.of_node->full_name);
 
     tevr = devm_kzalloc(&client->dev, sizeof(*tevr), GFP_KERNEL);
