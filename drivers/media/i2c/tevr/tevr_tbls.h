@@ -8,13 +8,22 @@
 struct resolution {
     unsigned int width;
     unsigned int height;
-    unsigned int framerates;
     unsigned int mode;
 };
 
-/* AR0830 default setting for 4 data lanes and data frequency 750 MHz */
+/*
+ * AR0830 default setting for 4 data lanes and data frequency 750 MHz.
+ *
+ * No framerate field: tevr_enum_frame_interval() reports the MCU's live
+ * configured rate (TEVR_REG_SENSOR_FRAMES_PER_SECOND via tevr->fps->cur.val),
+ * the same source tevr_get_frame_interval() already uses. A hardcoded value
+ * here would go stale the next time MCU firmware changes the rate -- it did
+ * once already (this used to say 30 while the MCU had long been at 60,
+ * which capped any client that negotiates off the advertised frame interval,
+ * e.g. GStreamer's libcamerasrc defaulting its caps request to 30fps).
+ */
 static struct resolution ar0830_res_list[] = {
-    { .width = 3840, .height = 2160, .framerates = 30, .mode = 0 },
+    { .width = 3840, .height = 2160, .mode = 0 },
 };
 
 /*
@@ -24,7 +33,7 @@ static struct resolution ar0830_res_list[] = {
  * the resolution(s) the MCU exposes, not per-mode register values.
  */
 static struct resolution ar0544_res_list[] = {
-    { .width = 2592, .height = 1944, .framerates = 24, .mode = 0 },
+    { .width = 2592, .height = 1944, .mode = 0 },
 };
 
 struct sensor_info {

@@ -590,8 +590,15 @@ static int tevr_enum_frame_interval(struct v4l2_subdev *sd,
         if ((fie->width == tevr_sensor_table[tevr->selected_sensor].res_list[i].width) &&
             (fie->height == tevr_sensor_table[tevr->selected_sensor].res_list[i].height)) {
 
+            /*
+             * Report the MCU's live configured rate (same source as
+             * tevr_get_frame_interval()), not a hardcoded table value: the
+             * table has no way to track a firmware change, so it silently
+             * goes stale (it did, this field used to read 30 while the MCU
+             * had long been running at 60).
+             */
             fie->interval.numerator = 1;
-            fie->interval.denominator =	tevr_sensor_table[tevr->selected_sensor].res_list[i].framerates;
+            fie->interval.denominator = tevr->fps->cur.val;
             fie->index = i;
             return 0;
         }
