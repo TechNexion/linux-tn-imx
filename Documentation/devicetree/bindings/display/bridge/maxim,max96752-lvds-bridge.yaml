@@ -29,6 +29,12 @@ properties:
     description: Indicates whether to activate dual-channel LVDS output or not.
     type: boolean
 
+  data-mapping:
+    enum: [jeida-24, vesa-24]
+    description: |
+      Fallback LVDS output mapping when the downstream device advertises
+      MEDIA_BUS_FMT_FIXED, for example a self-configured LVDS-to-HDMI converter.
+
   maxim,oldi-ssr:
     $ref: /schemas/types.yaml#/definitions/uint32
     description: |

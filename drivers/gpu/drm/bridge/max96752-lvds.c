@@ -37,6 +37,7 @@ struct max96752_lvds {
 	struct drm_bridge *panel_bridge;
 
 	enum max96752_lvds_bus_format bus_format;
+	u32 fallback_bus_format;
 	bool dual_channel;
 	u32 oldi_ssr;
 };
@@ -109,6 +110,10 @@ static int max96752_lvds_atomic_check(struct drm_bridge *bridge,
 
 	bridge_state->output_bus_cfg.flags = bus_flags;
 
+	/* Self-configured converters may not advertise an LVDS bus format. */
+	if (bus_format == MEDIA_BUS_FMT_FIXED && max96752_lvds->fallback_bus_format)
+		bus_format = max96752_lvds->fallback_bus_format;
+
 	if (bus_format == MEDIA_BUS_FMT_RGB888_1X7X4_SPWG)
 		max96752_lvds->bus_format = BUS_FORMAT_VESA;
 	else if (bus_format == MEDIA_BUS_FMT_RGB888_1X7X4_JEIDA)
@@ -132,6 +137,7 @@ static int max96752_lvds_dt_parse(struct max96752_lvds *max96752_lvds)
 {
 	struct device *dev = max96752_lvds->dev;
 	struct device_node *dt_port;
+	const char *mapping;
 	int ret;
 
 	dt_port = of_graph_get_port_by_id(dev->of_node, 0);
@@ -143,6 +149,18 @@ static int max96752_lvds_dt_parse(struct max96752_lvds *max96752_lvds)
 	of_node_put(dt_port);
 
 	max96752_lvds->dual_channel = of_property_read_bool(dev->of_node, "maxim,dual-channel");
+
+	if (of_property_present(dev->of_node, "data-mapping")) {
+		ret = of_property_read_string(dev->of_node, "data-mapping", &mapping);
+		if (ret)
+			return ret;
+		if (!strcmp(mapping, "vesa-24"))
+			max96752_lvds->fallback_bus_format = MEDIA_BUS_FMT_RGB888_1X7X4_SPWG;
+		else if (!strcmp(mapping, "jeida-24"))
+			max96752_lvds->fallback_bus_format = MEDIA_BUS_FMT_RGB888_1X7X4_JEIDA;
+		else
+			return dev_err_probe(dev, -EINVAL, "Invalid LVDS data-mapping\n");
+	}
 
 	ret = of_property_read_u32(dev->of_node, "maxim,oldi-ssr", &max96752_lvds->oldi_ssr);
 	if (ret && ret != -EINVAL)
