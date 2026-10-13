@@ -416,6 +416,26 @@ int max96751_dev_init(struct max96751 *max96751, ulong expected_dev_id)
 	/* wait for at least one GMSL link to lock with default settings*/
 	ret = regmap_read_poll_timeout(max96751->regmap, MAX96751_TCTRL_CTRL3, reg_val,
 				       reg_val & LOCKED, 500, 300000);
+	if (ret == -ETIMEDOUT &&
+	    (max96751->gmsl_links_types[GMSL_LINK_A] == LINK_TYPE_GMSL2 ||
+	     max96751->gmsl_links_types[GMSL_LINK_B] == LINK_TYPE_GMSL2)) {
+		/* The independently powered deserializer may retain the configured rate. */
+		dev_info(dev, "Retrying GMSL lock at %u Gbps\n",
+			 max96751->gmsl2_link_speed * 3);
+		ret = regmap_update_bits(max96751->regmap, MAX96751_DEV_CH_CTRL,
+					 TX_RATE_MASK,
+					 max96751->gmsl2_link_speed << TX_RATE_SHIFT);
+		if (ret)
+			return ret;
+
+		ret = regmap_update_bits(max96751->regmap, MAX96751_TCTRL_CTRL0,
+					 RESET_ONESHOT, RESET_ONESHOT);
+		if (ret)
+			return ret;
+
+		ret = regmap_read_poll_timeout(max96751->regmap, MAX96751_TCTRL_CTRL3,
+					       reg_val, reg_val & LOCKED, 500, 300000);
+	}
 	if (ret < 0) {
 		dev_err(max96751->dev, "%s: no GMSL link locked, MAX96751_TCTRL_CTRL3 = 0x%02x\n",
 			__func__, reg_val);
