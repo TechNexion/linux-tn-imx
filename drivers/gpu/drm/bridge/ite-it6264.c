@@ -284,6 +284,7 @@ struct it6264 {
 	bool lvds_link12_swap;
 
 	bool bypass_connector;
+	bool downstream_panel;
 };
 
 static const uint8_t rawEdidData[256] = {
@@ -729,6 +730,32 @@ static void it6264_bridge_atomic_disable(struct drm_bridge *bridge,
 		     AFE_DRV_RST | AFE_DRV_PWD);
 }
 
+static int it6264_hdmi_write_infoframe(struct drm_bridge *bridge,
+				       enum hdmi_infoframe_type type,
+				       const u8 *buffer, size_t len);
+
+static int it6264_panel_write_avi_infoframe(struct drm_bridge *bridge,
+					 struct drm_connector *connector,
+					 const struct drm_display_mode *mode)
+{
+	struct hdmi_avi_infoframe frame;
+	u8 buffer[HDMI_INFOFRAME_HEADER_SIZE + HDMI_AVI_INFOFRAME_SIZE];
+	int ret;
+
+	ret = drm_hdmi_avi_infoframe_from_display_mode(&frame, connector, mode);
+	if (ret)
+		return ret;
+
+	frame.colorspace = HDMI_COLORSPACE_RGB;
+	frame.quantization_range = HDMI_QUANTIZATION_RANGE_FULL;
+	ret = hdmi_avi_infoframe_pack(&frame, buffer, sizeof(buffer));
+	if (ret < 0)
+		return ret;
+
+	return it6264_hdmi_write_infoframe(bridge, HDMI_INFOFRAME_TYPE_AVI,
+					 buffer, ret);
+}
+
 static void it6264_bridge_atomic_enable(struct drm_bridge *bridge,
 					struct drm_atomic_state *state)
 {
@@ -751,7 +778,12 @@ static void it6264_bridge_atomic_enable(struct drm_bridge *bridge,
 
 	regmap_write(regmap, HDMI_REG_HDMI_MODE, TX_HDMI_MODE);
 
-	drm_atomic_helper_connector_hdmi_update_infoframes(connector, state);
+	if (it->downstream_panel)
+		ret = it6264_panel_write_avi_infoframe(bridge, connector, mode);
+	else
+		ret = drm_atomic_helper_connector_hdmi_update_infoframes(connector, state);
+	if (ret)
+		dev_err(it->dev, "failed to update HDMI infoframes: %d\n", ret);
 
 	/* HDMI AFE setup */
 	pclk_high = mode->clock > HIGH_PIXEL_CLOCK_KHZ;
@@ -820,12 +852,25 @@ static int it6264_bridge_attach(struct drm_bridge *bridge,
 {
 	struct it6264 *it = bridge_to_it6264(bridge);
 	struct drm_connector *connector;
+	struct drm_bridge *next;
 	int ret;
 
 	ret = drm_bridge_attach(encoder, it->next_bridge, bridge,
 				flags | DRM_BRIDGE_ATTACH_NO_CONNECTOR);
 	if (ret < 0)
 		return ret;
+
+	/* An internal HDMI link must use the terminal panel's modes and type. */
+	next = it->next_bridge;
+	while (drm_bridge_get_next_bridge(next))
+		next = drm_bridge_get_next_bridge(next);
+	it->downstream_panel = drm_bridge_is_panel(next);
+	if (it->downstream_panel)
+		bridge->ops &= ~(DRM_BRIDGE_OP_DETECT | DRM_BRIDGE_OP_EDID |
+				 DRM_BRIDGE_OP_HDMI | DRM_BRIDGE_OP_HDMI_AUDIO);
+	else
+		bridge->ops |= DRM_BRIDGE_OP_DETECT | DRM_BRIDGE_OP_EDID |
+			       DRM_BRIDGE_OP_HDMI | DRM_BRIDGE_OP_HDMI_AUDIO;
 
 	if (flags & DRM_BRIDGE_ATTACH_NO_CONNECTOR)
 		return 0;
