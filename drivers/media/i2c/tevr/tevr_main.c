@@ -2,8 +2,12 @@
 #include <linux/delay.h>
 #include <linux/gpio/consumer.h>
 #include <linux/i2c.h>
+#include <linux/ktime.h>
 #include <linux/minmax.h>
 #include <linux/module.h>
+#include <linux/nvmem-provider.h>
+#include <linux/slab.h>
+#include <linux/unaligned.h>
 #include <linux/pm_runtime.h>
 #include <linux/regmap.h>
 #include <linux/regulator/consumer.h>
@@ -90,6 +94,22 @@
 #define TEVR_REG_HEADER_61                          CCI_REG16(0x4078)
 #define TEVR_REG_HEADER_62                          CCI_REG16(0x407A)
 #define TEVR_REG_HEADER_63                          CCI_REG16(0x407C)
+
+/* DTP reads use the command address with an explicit transfer length. */
+#define TEVR_CMD_DTP_READ                          CCI_REG16(0x4100)
+
+/* DTP request: command (BE16), file offset (BE32), length (BE16). */
+#define TEVR_DTP_REQ_COMMAND                      0U
+#define TEVR_DTP_REQ_OFFSET                       2U
+#define TEVR_DTP_REQ_LEN_OFFSET                   6U
+#define TEVR_DTP_REQ_SIZE                         8U
+
+#define TEVR_DTP_PAYLOAD_SIZE_OFFSET              17U
+#define TEVR_DTP_HEADER_SIZE                      25U
+
+/* DTP transfer limits. */
+#define TEVR_DTP_MAX_SIZE                          65536U
+#define TEVR_DTP_CHUNK_SIZE                        256U
 
 /*
  * Define host command register of sensor control page.
@@ -221,6 +241,9 @@ struct header_info {
 struct tevr {
     struct v4l2_subdev sd;
     struct media_pad pad;
+	/* Immutable snapshot, published only after a complete probe-time read. */
+	u8 *dtp_blob;
+	size_t dtp_size;
 
     struct regmap *regmap;
     struct header_info *header_info;
@@ -289,6 +312,32 @@ static int tevr_i2c_read(struct tevr *tevr, u16 reg, u8 *val, u16 size)
     }
 
     return 0;
+}
+
+/* Write then read with repeated START and no intermediate STOP. */
+static int tevr_i2c_write_read(struct tevr *tevr, u8 *request,
+			       u16 request_size, u8 *data, u16 size)
+{
+	struct i2c_client *client = v4l2_get_subdevdata(&tevr->sd);
+	u16 flags = client->flags & I2C_CLIENT_TEN ? I2C_M_TEN : 0;
+	struct i2c_msg msgs[2] = {
+		{ .addr = client->addr, .flags = flags,
+		  .buf = request, .len = request_size },
+		{ .addr = client->addr, .flags = flags | I2C_M_RD,
+		  .buf = data, .len = size },
+	};
+	int ret;
+
+	if (!request || !request_size || !data || !size)
+		return -EINVAL;
+	ret = i2c_transfer(client->adapter, msgs, ARRAY_SIZE(msgs));
+	if (ret == ARRAY_SIZE(msgs))
+		return 0;
+	/* A partial transfer is an error. */
+	if (ret >= 0)
+		ret = -EIO;
+	dev_err(&client->dev, "I2C write/read failed: %d\n", ret);
+	return ret;
 }
 
 static int tevr_i2c_write(struct tevr *tevr, u16 reg, u8 *val, u16 size)
@@ -849,7 +898,7 @@ static int tevr_set_bsl_mode(struct tevr *tevr, s32 mode)
     switch (mode) {
     case TEVR_BSL_MODE_NORMAL_IDX:
         tevr_i2c_write(tevr, 0x8001, startup, 6);
-        tevr_i2c_read(tevr, 0x8001, (u8 *)&val, 1);
+		tevr_i2c_read(tevr, 0x8001, (u8 *)&val, 1);
 
         msleep(TEVR_BOOT_TIME);
 
@@ -869,7 +918,7 @@ static int tevr_set_bsl_mode(struct tevr *tevr, s32 mode)
         gpiod_set_value_cansleep(tevr->standby_gpio, 0);
         msleep(100);
         tevr_i2c_write(tevr, 0x8001, bootcmd, 6);
-        tevr_i2c_read(tevr, 0x8001, (u8 *)&val, 1);
+		tevr_i2c_read(tevr, 0x8001, (u8 *)&val, 1);
         break;
     default:
         dev_err(&client->dev, "%s(): set err bls mode: %d", __func__, mode);
@@ -1479,6 +1528,152 @@ static int tevr_load_header_info(struct tevr *tevr)
     }
 }
 
+static int tevr_dtp_read_chunk(struct tevr *tevr, u32 offset,
+			       u8 *data, u16 len)
+{
+	u8 request[TEVR_DTP_REQ_SIZE];
+	u8 response[TEVR_DTP_CHUNK_SIZE];
+	int ret;
+
+	if (!len || len > TEVR_DTP_CHUNK_SIZE ||
+	    offset >= TEVR_DTP_MAX_SIZE || len > TEVR_DTP_MAX_SIZE - offset)
+		return -EINVAL;
+	/* Command, offset and length are big-endian on the wire. */
+	put_unaligned_be16(CCI_REG_ADDR(TEVR_CMD_DTP_READ),
+			   request + TEVR_DTP_REQ_COMMAND);
+	put_unaligned_be32(offset, request + TEVR_DTP_REQ_OFFSET);
+	put_unaligned_be16(len, request + TEVR_DTP_REQ_LEN_OFFSET);
+	ret = tevr_i2c_write_read(tevr, request, sizeof(request), response, len);
+	if (ret)
+		return ret;
+	memcpy(data, response, len);
+	return 0;
+}
+
+/* Read the full container; userspace validates its contents. */
+static int tevr_dtp_fetch(struct tevr *tevr, u8 **result, size_t *size)
+{
+	u8 header[TEVR_DTP_HEADER_SIZE];
+	u32 payload_size, total_size, offset;
+	u8 *blob;
+	int ret;
+
+	*result = NULL;
+	*size = 0;
+	ret = tevr_dtp_read_chunk(tevr, 0, header, sizeof(header));
+	if (ret)
+		return ret;
+	payload_size = get_unaligned_le32(header + TEVR_DTP_PAYLOAD_SIZE_OFFSET);
+	if (!payload_size ||
+	    payload_size > TEVR_DTP_MAX_SIZE - TEVR_DTP_HEADER_SIZE)
+		return -EFBIG;
+	total_size = TEVR_DTP_HEADER_SIZE + payload_size;
+	blob = kmalloc(total_size, GFP_KERNEL);
+	if (!blob)
+		return -ENOMEM;
+	memcpy(blob, header, sizeof(header));
+	for (offset = sizeof(header); offset < total_size;) {
+		u16 len = min_t(u32, TEVR_DTP_CHUNK_SIZE, total_size - offset);
+
+		ret = tevr_dtp_read_chunk(tevr, offset, blob + offset, len);
+		if (ret) {
+			kfree(blob);
+			return ret;
+		}
+		offset += len;
+	}
+	/* Userspace checks CRC and decompresses the payload. */
+	*result = blob;
+	*size = total_size;
+	return 0;
+}
+
+/* Free the cache after nvmem readers are removed. */
+static void tevr_dtp_release(void *data)
+{
+	struct tevr *tevr = data;
+
+	kfree(tevr->dtp_blob);
+	tevr->dtp_blob = NULL;
+	tevr->dtp_size = 0;
+}
+
+static int tevr_dtp_nvmem_read(void *priv, unsigned int offset,
+			       void *val, size_t bytes)
+{
+	struct tevr *tevr = priv;
+
+	/* Readers share the cache without accessing I2C. */
+	if (offset > tevr->dtp_size || bytes > tevr->dtp_size - offset)
+		return -EINVAL;
+	memcpy(val, tevr->dtp_blob + offset, bytes);
+	return 0;
+}
+
+static int tevr_dtp_register(struct i2c_client *client, struct tevr *tevr)
+{
+	struct nvmem_config cfg = {
+		.dev = &client->dev,
+		.id = NVMEM_DEVID_NONE,
+		.owner = THIS_MODULE,
+		.read_only = true,
+		.root_only = false,
+		.reg_read = tevr_dtp_nvmem_read,
+		.size = tevr->dtp_size,
+		.word_size = 1,
+		.stride = 1,
+		.priv = tevr,
+	};
+	struct nvmem_device *nvmem;
+
+	cfg.name = devm_kasprintf(&client->dev, GFP_KERNEL, "tevr-dtp-%s",
+				 dev_name(&client->dev));
+	if (!cfg.name)
+		return -ENOMEM;
+	nvmem = devm_nvmem_register(&client->dev, &cfg);
+	return PTR_ERR_OR_ZERO(nvmem);
+}
+
+/* Cache DTP once during probe, before subdev registration. */
+static int tevr_dtp_cache(struct i2c_client *client, struct tevr *tevr)
+{
+	u8 *blob = NULL;
+	size_t size = 0;
+	ktime_t started;
+	s64 elapsed_us;
+	int ret;
+
+	if (!i2c_check_functionality(client->adapter, I2C_FUNC_I2C))
+		return -EOPNOTSUPP;
+	started = ktime_get();
+	ret = tevr_dtp_fetch(tevr, &blob, &size);
+	elapsed_us = ktime_us_delta(ktime_get(), started);
+	/* Time the MCU transfer. */
+	dev_dbg(&client->dev,
+		"DTP timing: MCU command=0x%04x bytes=%zu elapsed_us=%lld result=%d\n",
+		(unsigned int)CCI_REG_ADDR(TEVR_CMD_DTP_READ), size,
+		(long long)elapsed_us, ret);
+	if (ret)
+		goto out;
+	/* Register cleanup first so nvmem readers are removed before it. */
+	tevr->dtp_blob = blob;
+	tevr->dtp_size = size;
+	blob = NULL;
+	ret = devm_add_action_or_reset(&client->dev, tevr_dtp_release, tevr);
+	if (ret)
+		goto out;
+	ret = tevr_dtp_register(client, tevr);
+	if (ret) {
+		devm_release_action(&client->dev, tevr_dtp_release, tevr);
+		goto out;
+	}
+	dev_info(&client->dev, "DTP: MCU cached, %zu bytes (CRC not checked)\n",
+		 size);
+out:
+	kfree(blob);
+	return ret;
+}
+
 static int tevr_get_chip_id(struct tevr *tevr)
 {
     struct i2c_client *client = v4l2_get_subdevdata(&tevr->sd);
@@ -1573,6 +1768,11 @@ static int tevr_probe(struct i2c_client *client)
         dev_err(dev, "load header information failed\n");
         goto error_power_off;
     }
+
+	/* DTP failure must not prevent camera registration. */
+	ret = tevr_dtp_cache(client, tevr);
+	if (ret)
+		dev_warn(dev, "DTP cache unavailable: %d\n", ret);
 
     ret = tevr_init_controls(tevr);
     if (ret)
