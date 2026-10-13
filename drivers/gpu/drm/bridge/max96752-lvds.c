@@ -50,7 +50,7 @@ static void max96752_lvds_bridge_atomic_pre_enable(struct drm_bridge *bridge,
 	unsigned int reg_mask, reg_val;
 
 
-	reg_mask = (max96752_lvds->dual_channel ? OLDI_SPL_EN : 0) | OLDI_FORMAT;
+	reg_mask = OLDI_SPL_EN | OLDI_FORMAT;
 	reg_val = (max96752_lvds->dual_channel ? OLDI_SPL_EN : 0) |
 		  (max96752_lvds->bus_format ? OLDI_FORMAT : 0);
 	regmap_update_bits(mfd->regmap, MAX96752_VRX_OLDI1, reg_mask, reg_val);
