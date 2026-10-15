@@ -586,7 +586,7 @@
 &tpm5 {
 	pinctrl-0 = <&pinctrl_tpm5>;
 	pinctrl-names = "default";
-	status = "okay";
+	status = "disabled";
 };
 
 &usb3 {
@@ -740,12 +740,6 @@
 		>;
 	};
 
-	pinctrl_mipi_dsi_csi: mipidsigrp {
-		fsl,pins = <
-			IMX95_PAD_CCM_CLKO2__GPIO3_IO_BIT27			0x31e
-		>;
-	};
-
 	pinctrl_tca9555_a21_irq: pca9555_a21_irqgrp {
 		fsl,pins = <
 			IMX95_PAD_CCM_CLKO1__GPIO3_IO_BIT26			0x31e
@@ -773,6 +767,14 @@
 	pinctrl_tpm5: tpm5grp {
 		fsl,pins = <
 			IMX95_PAD_GPIO_IO06__TPM5_CH0			0x51e
+		>;
+	};
+
+	pinctrl_panel: panelgrp {
+		fsl,pins = <
+			IMX95_PAD_GPIO_IO06__GPIO2_IO_BIT6		0x31e
+			IMX95_PAD_ENET2_MDIO__GPIO4_IO_BIT15		0x91e
+			IMX95_PAD_ENET2_TD3__GPIO4_IO_BIT16		0x91e
 		>;
 	};
 
