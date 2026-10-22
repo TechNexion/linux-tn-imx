@@ -8,7 +8,7 @@
 struct resolution {
     unsigned int width;
     unsigned int height;
-    unsigned int mode;
+	u16 binning;
 };
 
 /*
@@ -23,7 +23,10 @@ struct resolution {
  * e.g. GStreamer's libcamerasrc defaulting its caps request to 30fps).
  */
 static struct resolution ar0830_res_list[] = {
-    { .width = 3840, .height = 2160, .mode = 0 },
+	{ .width = 3840, .height = 2160, .binning = 0x11 },
+	{ .width = 1920, .height = 1080, .binning = 0x22 },
+	{ .width = 1280, .height = 720,  .binning = 0x22 },
+	{ .width = 640,  .height = 480,  .binning = 0x44 },
 };
 
 /*
@@ -33,7 +36,7 @@ static struct resolution ar0830_res_list[] = {
  * the resolution(s) the MCU exposes, not per-mode register values.
  */
 static struct resolution ar0544_res_list[] = {
-    { .width = 2592, .height = 1944, .mode = 0 },
+	{ .width = 2592, .height = 1944, .binning = 0x11 },
 };
 
 struct sensor_info {
@@ -48,7 +51,7 @@ static struct sensor_info tevr_sensor_table[] = {
       .res_list = ar0830_res_list,
       .res_list_size = ARRAY_SIZE(ar0830_res_list),
       /*
-       * Re-adjusted MCU command table reports LINE_LENGTH_PCK (0x6064)
+       * Re-adjusted MCU command table reports LINE_LENGTH_PCK (0x6066)
        * directly in pixel_rate units (active pixels + horizontal blanking),
        * so no scaling is needed. The old table returned twice that, hence
        * this used to be 2; keeping the /2 makes HBLANK go negative.
