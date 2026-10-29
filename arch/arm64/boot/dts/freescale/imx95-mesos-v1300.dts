@@ -212,8 +212,8 @@
 	pinctrl-names = "default";
 	status = "okay";
 
-	tevs_0: tevs@48 {
-		compatible = "tn,tevs";
+	tevr_0: tevr@48 {
+		compatible = "tn,tevr";
 		reg = <0x48>;
 		pinctrl-0 = <&pinctrl_tevs0>;
 		pinctrl-names = "default";
@@ -221,8 +221,12 @@
 		reset-gpios = <&gpio2 28 GPIO_ACTIVE_HIGH>;
 		standby-gpios = <&gpio2 27 GPIO_ACTIVE_HIGH>;
 
+		data-frequency = <750>;
+		vc-id = <0>;
+		trigger-mode = <0>;
+
 		port {
-			tevs_0_ep: endpoint {
+			tevr_0_ep: endpoint {
 				remote-endpoint = <&mipi_csi0_ep>;
 				data-lanes = <1 2 3 4>;
 				clock-lanes = <0>;
@@ -258,7 +262,7 @@
 		port@0 {
 			reg = <0>;
 			mipi_csi0_ep: endpoint {
-				remote-endpoint = <&tevs_0_ep>;
+				remote-endpoint = <&tevr_0_ep>;
 				data-lanes = <1 2 3 4>;
 				clock-lanes = <0>;
 			};
