@@ -847,7 +847,7 @@ config VIDEO_TEVR
 	depends on MEDIA_CAMERA_SUPPORT
 	select V4L2_FWNODE
 	select V4L2_CCI_I2C
-	default y
+	default m
 	help
 	  This is a Video4Linux2 sensor driver for the TechNexion
 	  TEVR camera sensor with a MIPI CSI-2 interface.
