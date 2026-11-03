@@ -1,0 +1,608 @@
+// SPDX-License-Identifier: (GPL-2.0 OR MIT)
+/*
+ * Vision Overlay for TechNexion TEVS using Maxim GMSL
+ * Configuration: Quad Camera (VLS-GM2 with serializer adaptor) in tunnel mode on CSI1 via MAX96724 Deserializer
+ * Note: Configures Combo PHY for CSI1 RX mode
+ *
+ * Copyright 2024 TechNexion Ltd.
+ *
+ * Author: Richard Hu <richard.hu@technexion.com>
+ *
+ */
+
+/dts-v1/;
+/plugin/;
+
+#include <dt-bindings/gpio/gpio.h>
+
+/* VLS-GM2 on MIPI CSI1 */
+
+
+
+&lpi2c4 {
+	#address-cells = <1>;
+	#size-cells = <0>;
+	status = "okay";
+
+	des_1: max96724@2e {
+		compatible = "maxim,max96724";
+		reg = <0x2e>;
+		status = "okay";
+
+		#address-cells = <1>;
+		#size-cells = <0>;
+
+		enable-gpios = <&tca9555_c21 13 GPIO_ACTIVE_HIGH>;
+		maxim,tunnel-mode;
+
+		i2c-alias-pool = <0x41 0x42 0x43 0x44>;
+
+		i2c-atr {
+			#address-cells = <1>;
+			#size-cells = <0>;
+
+			des_1_i2c_0: i2c@0 {
+				#address-cells = <1>;
+				#size-cells = <0>;
+				reg = <0>;
+			};
+
+			des_1_i2c_1: i2c@1 {
+				#address-cells = <1>;
+				#size-cells = <0>;
+				reg = <1>;
+			};
+
+			des_1_i2c_2: i2c@2 {
+				#address-cells = <1>;
+				#size-cells = <0>;
+				reg = <2>;
+			};
+
+			des_1_i2c_3: i2c@3 {
+				#address-cells = <1>;
+				#size-cells = <0>;
+				reg = <3>;
+			};
+		};
+
+		ports {
+			#address-cells = <1>;
+			#size-cells = <0>;
+
+			port@0 {
+				#address-cells = <1>;
+				#size-cells = <0>;
+				reg = <0>;
+
+				des_1_gmsl_a_in: endpoint@0 {
+					remote-endpoint = <&ser_4_gmsl_out>;
+				};
+			};
+
+			port@1 {
+				#address-cells = <1>;
+				#size-cells = <0>;
+				reg = <1>;
+
+				des_1_gmsl_b_in: endpoint@0 {
+					remote-endpoint = <&ser_5_gmsl_out>;
+				};
+			};
+
+			port@2 {
+				#address-cells = <1>;
+				#size-cells = <0>;
+				reg = <2>;
+
+				des_1_gmsl_c_in: endpoint@0 {
+					remote-endpoint = <&ser_6_gmsl_out>;
+				};
+			};
+
+			port@3 {
+				#address-cells = <1>;
+				#size-cells = <0>;
+				reg = <3>;
+
+				des_1_gmsl_d_in: endpoint@0 {
+					remote-endpoint = <&ser_7_gmsl_out>;
+				};
+			};
+
+			port@4 {
+				#address-cells = <1>;
+				#size-cells = <0>;
+				reg = <4>;
+
+				des_1_csi_0_out: endpoint@0 {
+					data-lanes = <1 2 3 4>;
+					clock-lanes = <0>;
+					bus-type = <4>;
+					link-frequencies = /bits/ 64 <1250000000>;
+					remote-endpoint = <&mipi_csi1_ep>;
+				};
+			};
+		};
+	};
+};
+
+&des_1_i2c_0 {
+	ser_4: serializer@40 {
+		compatible = "maxim,max96717";
+		reg = <0x40>;
+
+		gpio-controller;
+		#gpio-cells = <2>;
+		#clock-cells = <0>;
+
+		maxim,tunnel-mode;
+		i2c-alias-pool = <0x29 0x5f>;
+
+		pinctrl-names = "default";
+		pinctrl-0 = <&ser_4_fsync &ser_4_standby
+			     &ser_4_reset &ser_4_ext_en>;
+
+		ser_4_fsync: mfp0-pins {
+			pins = "mfp0";
+			function = "gpio";
+			maxim,rx-id = <0>;
+			output-enable;
+			output-low;
+		};
+
+		ser_4_standby: mfp3-pins {
+			pins = "mfp3";
+			function = "gpio";
+			output-enable;
+			output-low;
+		};
+
+		ser_4_reset: mfp4-pins {
+			pins = "mfp4";
+			function = "gpio";
+			output-enable;
+			output-low;
+		};
+
+		ser_4_ext_en: mfp8-pins {
+			pins = "mfp8";
+			function = "gpio";
+			output-enable;
+			output-high;
+		};
+
+		i2c-atr {
+			#address-cells = <1>;
+			#size-cells = <0>;
+
+			i2c@0 {
+				#address-cells = <1>;
+				#size-cells = <0>;
+				reg = <0>;
+
+				cam_4: tevs@48 {
+					compatible = "tn,tevs";
+					reg = <0x48>;
+					status = "okay";
+
+					reset-gpios = <&ser_4 4 GPIO_ACTIVE_HIGH>;
+					standby-gpios = <&ser_4 3 GPIO_ACTIVE_HIGH>;
+
+					port {
+						cam_4_out: endpoint {
+							remote-endpoint = <&ser_4_csi_in>;
+							data-lanes = <1 2 3 4>;
+							clock-lanes = <0>;
+							link-frequencies = /bits/ 64 <280000000>;
+						};
+					};
+				};
+			};
+		};
+
+		ports {
+			#address-cells = <1>;
+			#size-cells = <0>;
+
+			port@0 {
+				#address-cells = <1>;
+				#size-cells = <0>;
+				reg = <0>;
+				ser_4_csi_in: endpoint {
+					data-lanes = <1 2 3 4>;
+					remote-endpoint = <&cam_4_out>;
+				};
+			};
+
+			port@1 {
+				reg = <1>;
+				ser_4_gmsl_out: endpoint {
+					remote-endpoint = <&des_1_gmsl_a_in>;
+				};
+			};
+		};
+	};
+};
+
+&des_1_i2c_1 {
+	ser_5: serializer@40 {
+		compatible = "maxim,max96717";
+		reg = <0x40>;
+
+		gpio-controller;
+		#gpio-cells = <2>;
+		#clock-cells = <0>;
+
+		maxim,tunnel-mode;
+		i2c-alias-pool = <0x2a 0x5e>;
+
+		pinctrl-names = "default";
+		pinctrl-0 = <&ser_5_fsync &ser_5_standby
+			     &ser_5_reset &ser_5_ext_en>;
+
+		ser_5_fsync: mfp0-pins {
+			pins = "mfp0";
+			function = "gpio";
+			maxim,rx-id = <0>;
+			output-enable;
+			output-low;
+		};
+
+		ser_5_standby: mfp3-pins {
+			pins = "mfp3";
+			function = "gpio";
+			output-enable;
+			output-low;
+		};
+
+		ser_5_reset: mfp4-pins {
+			pins = "mfp4";
+			function = "gpio";
+			output-enable;
+			output-low;
+		};
+
+		ser_5_ext_en: mfp8-pins {
+			pins = "mfp8";
+			function = "gpio";
+			output-enable;
+			output-high;
+		};
+
+		i2c-atr {
+			#address-cells = <1>;
+			#size-cells = <0>;
+
+			i2c@0 {
+				#address-cells = <1>;
+				#size-cells = <0>;
+				reg = <0>;
+
+				cam_5: tevs@48 {
+					compatible = "tn,tevs";
+					reg = <0x48>;
+					vc-id = <1>;
+					status = "okay";
+
+					reset-gpios = <&ser_5 4 GPIO_ACTIVE_HIGH>;
+					standby-gpios = <&ser_5 3 GPIO_ACTIVE_HIGH>;
+
+					port {
+						cam_5_out: endpoint {
+							remote-endpoint = <&ser_5_csi_in>;
+							data-lanes = <1 2 3 4>;
+							clock-lanes = <0>;
+							link-frequencies = /bits/ 64 <280000000>;
+						};
+					};
+				};
+			};
+		};
+
+		ports {
+			#address-cells = <1>;
+			#size-cells = <0>;
+
+			port@0 {
+				reg = <0>;
+				ser_5_csi_in: endpoint {
+					data-lanes = <1 2 3 4>;
+					remote-endpoint = <&cam_5_out>;
+				};
+			};
+
+			port@1 {
+				reg = <1>;
+				ser_5_gmsl_out: endpoint {
+					remote-endpoint = <&des_1_gmsl_b_in>;
+				};
+			};
+		};
+	};
+};
+
+&des_1_i2c_2 {
+	ser_6: serializer@40 {
+		compatible = "maxim,max96717";
+		reg = <0x40>;
+
+		gpio-controller;
+		#gpio-cells = <2>;
+		#clock-cells = <0>;
+
+		maxim,tunnel-mode;
+		i2c-alias-pool = <0x2b 0x5d>;
+
+		pinctrl-names = "default";
+		pinctrl-0 = <&ser_6_fsync &ser_6_standby
+			     &ser_6_reset &ser_6_ext_en>;
+
+		ser_6_fsync: mfp0-pins {
+			pins = "mfp0";
+			function = "gpio";
+			maxim,rx-id = <0>;
+			output-enable;
+			output-low;
+		};
+
+		ser_6_standby: mfp3-pins {
+			pins = "mfp3";
+			function = "gpio";
+			output-enable;
+			output-low;
+		};
+
+		ser_6_reset: mfp4-pins {
+			pins = "mfp4";
+			function = "gpio";
+			output-enable;
+			output-low;
+		};
+
+		ser_6_ext_en: mfp8-pins {
+			pins = "mfp8";
+			function = "gpio";
+			output-enable;
+			output-high;
+		};
+
+		i2c-atr {
+			#address-cells = <1>;
+			#size-cells = <0>;
+
+			i2c@0 {
+				#address-cells = <1>;
+				#size-cells = <0>;
+				reg = <0>;
+
+				cam_6: tevs@48 {
+					compatible = "tn,tevs";
+					reg = <0x48>;
+					vc-id = <2>;
+					status = "okay";
+
+					reset-gpios = <&ser_6 4 GPIO_ACTIVE_HIGH>;
+					standby-gpios = <&ser_6 3 GPIO_ACTIVE_HIGH>;
+
+					port {
+						cam_6_out: endpoint {
+							remote-endpoint = <&ser_6_csi_in>;
+							data-lanes = <1 2 3 4>;
+							clock-lanes = <0>;
+							link-frequencies = /bits/ 64 <280000000>;
+						};
+					};
+				};
+			};
+		};
+
+		ports {
+			#address-cells = <1>;
+			#size-cells = <0>;
+
+			port@0 {
+				reg = <0>;
+				ser_6_csi_in: endpoint {
+					data-lanes = <1 2 3 4>;
+					remote-endpoint = <&cam_6_out>;
+				};
+			};
+
+			port@1 {
+				reg = <1>;
+				ser_6_gmsl_out: endpoint {
+					remote-endpoint = <&des_1_gmsl_c_in>;
+				};
+			};
+		};
+	};
+};
+
+&des_1_i2c_3 {
+	ser_7: serializer@40 {
+		compatible = "maxim,max96717";
+		reg = <0x40>;
+
+		gpio-controller;
+		#gpio-cells = <2>;
+		#clock-cells = <0>;
+
+		maxim,tunnel-mode;
+		i2c-alias-pool = <0x2c 0x5c>;
+
+		pinctrl-names = "default";
+		pinctrl-0 = <&ser_7_fsync &ser_7_standby
+			     &ser_7_reset &ser_7_ext_en>;
+
+		ser_7_fsync: mfp0-pins {
+			pins = "mfp0";
+			function = "gpio";
+			maxim,rx-id = <0>;
+			output-enable;
+			output-low;
+		};
+
+		ser_7_standby: mfp3-pins {
+			pins = "mfp3";
+			function = "gpio";
+			output-enable;
+			output-low;
+		};
+
+		ser_7_reset: mfp4-pins {
+			pins = "mfp4";
+			function = "gpio";
+			output-enable;
+			output-low;
+		};
+
+		ser_7_ext_en: mfp8-pins {
+			pins = "mfp8";
+			function = "gpio";
+			output-enable;
+			output-high;
+		};
+
+		i2c-atr {
+			#address-cells = <1>;
+			#size-cells = <0>;
+
+			i2c@0 {
+				#address-cells = <1>;
+				#size-cells = <0>;
+				reg = <0>;
+
+				cam_7: tevs@48 {
+					compatible = "tn,tevs";
+					reg = <0x48>;
+					vc-id = <3>;
+					status = "okay";
+
+					reset-gpios = <&ser_7 4 GPIO_ACTIVE_HIGH>;
+					standby-gpios = <&ser_7 3 GPIO_ACTIVE_HIGH>;
+
+					port {
+						cam_7_out: endpoint {
+							remote-endpoint = <&ser_7_csi_in>;
+							data-lanes = <1 2 3 4>;
+							clock-lanes = <0>;
+							link-frequencies = /bits/ 64 <280000000>;
+						};
+					};
+				};
+			};
+		};
+
+		ports {
+			#address-cells = <1>;
+			#size-cells = <0>;
+
+			port@0 {
+				reg = <0>;
+				ser_7_csi_in: endpoint {
+					data-lanes = <1 2 3 4>;
+					remote-endpoint = <&cam_7_out>;
+				};
+			};
+
+			port@1 {
+				reg = <1>;
+				ser_7_gmsl_out: endpoint {
+					remote-endpoint = <&des_1_gmsl_d_in>;
+				};
+			};
+		};
+	};
+};
+
+&display_stream_csr {
+	status = "disabled";
+};
+
+&display_master_csr {
+	status = "disabled";
+};
+
+&mipi_tx_phy_csr {
+	status = "disabled";
+};
+
+&mipi_dsi_intf {
+	status = "okay";
+};
+
+&combo_rx {
+	status = "okay";
+};
+
+&neoisp0 {
+	status = "okay";
+};
+
+&mipi_csi1 {
+	status = "okay";
+
+	ports {
+		#address-cells = <1>;
+		#size-cells = <0>;
+
+		port@0 {
+			reg = <0>;
+			mipi_csi1_ep: endpoint {
+				remote-endpoint = <&des_1_csi_0_out>;
+				data-lanes = <1 2 3 4>;
+				clock-lanes = <0>;
+			};
+		};
+
+		port@1 {
+			reg = <1>;
+			mipi_csi1_out: endpoint {
+				remote-endpoint = <&formatter_1_in>;
+			};
+		};
+	};
+};
+
+&csi_pixel_formatter_1 {
+	status = "okay";
+
+	ports {
+		#address-cells = <1>;
+		#size-cells = <0>;
+
+		port@0 {
+			reg = <0>;
+
+			formatter_1_in: endpoint {
+				remote-endpoint = <&mipi_csi1_out>;
+			};
+		};
+
+		port@1 {
+			reg = <1>;
+
+			formatter_1_out: endpoint {
+				remote-endpoint = <&isi_in_3>;
+			};
+		};
+	};
+};
+
+&isi {
+	status = "okay";
+
+	ports {
+		#address-cells = <1>;
+		#size-cells = <0>;
+
+		port@3 {
+			reg = <3>;
+
+			isi_in_3: endpoint {
+				remote-endpoint = <&formatter_1_out>;
+			};
+		};
+	};
+};
