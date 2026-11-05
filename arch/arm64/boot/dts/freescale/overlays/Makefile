@@ -82,6 +82,11 @@ dtbo-$(CONFIG_ARCH_MXC) += imx95-edm-evm-mipi2hdmi-adv7535.dtbo imx95-edm-evm-lv
 			   imx95-edm-evm-vlm-gm2-csi0.dtbo imx95-edm-evm-vlm-gm2-csi1.dtbo \
 			   imx95-edm-evm-vlm-gm2-tunnel-csi0.dtbo imx95-edm-evm-vlm-gm2-tunnel-csi1.dtbo \
 			   imx95-edm-evm-vls-gm2-fsync.dtbo imx95-edm-evm-vls-gm2-ext-fsync.dtbo imx95-edm-evm-vls-gm2-int-fsync.dtbo \
+			   imx95-edm-evm-vls-gm2-tunnel-int-fsync.dtbo imx95-edm-evm-vls-gm2-tunnel-ext-fsync.dtbo \
+			   imx95-edm-evm-vls-gm2-ser-int-fsync.dtbo imx95-edm-evm-vls-gm2-ser-ext-fsync.dtbo \
+			   imx95-edm-evm-vls-gm2-ser-tunnel-int-fsync.dtbo imx95-edm-evm-vls-gm2-ser-tunnel-ext-fsync.dtbo \
+			   imx95-edm-evm-vlm-gm2-int-fsync.dtbo imx95-edm-evm-vlm-gm2-ext-fsync.dtbo \
+			   imx95-edm-evm-vlm-gm2-tunnel-int-fsync.dtbo imx95-edm-evm-vlm-gm2-tunnel-ext-fsync.dtbo \
 			   imx95-edm-evm-hdmi2mipi-tc358743-single-cam1.dtbo \
 			   imx95-edm-evm-usxgmii-net10g.dtbo
 
