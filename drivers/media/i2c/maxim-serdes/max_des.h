@@ -155,6 +155,8 @@ struct max_des {
 	enum max_serdes_gmsl_mode mode;
 	bool force_tunnel_mode;
 	bool active;
+
+	struct max_des_fsync fsync;
 };
 
 int max_des_probe(struct i2c_client *client, struct max_des *des);

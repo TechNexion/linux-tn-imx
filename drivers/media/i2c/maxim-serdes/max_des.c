@@ -1563,6 +1563,14 @@ static int max_des_init(struct max_des_priv *priv)
 			return ret;
 	}
 
+	if (des->ops->init_fsync &&
+	    (des->fsync.internal || des->fsync.internal_output ||
+	     des->fsync.external)) {
+		ret = des->ops->init_fsync(des, &des->fsync);
+		if (ret)
+			return ret;
+	}
+
 	if (!des->ops->init_link)
 		return 0;
 
@@ -3511,6 +3519,45 @@ static int max_des_find_phys_config(struct max_des_priv *priv)
 	return 0;
 }
 
+/* Frame sync timing is counted in pixel clock cycles at 25 MHz. */
+#define MAX_DES_FSYNC_PCLK		(25 * HZ_PER_MHZ)
+
+static int max_des_parse_fsync(struct max_des_priv *priv)
+{
+	struct fwnode_handle *fwnode = dev_fwnode(priv->dev);
+	struct max_des_fsync *fsync = &priv->des->fsync;
+	const char *mode;
+	u32 freq;
+	int ret;
+
+	if (fwnode_property_read_string(fwnode, "fsync-mode", &mode))
+		return 0;
+
+	if (!strcmp(mode, "external")) {
+		fsync->external = true;
+		return 0;
+	}
+
+	if (strcmp(mode, "internal") && strcmp(mode, "internal-output")) {
+		dev_err(priv->dev, "Invalid fsync-mode %s\n", mode);
+		return -EINVAL;
+	}
+
+	ret = fwnode_property_read_u32(fwnode, "fsync-freq", &freq);
+	if (ret || !freq) {
+		dev_err(priv->dev, "Invalid or missing fsync-freq\n");
+		return -EINVAL;
+	}
+
+	fsync->freq = MAX_DES_FSYNC_PCLK / freq;
+	if (!strcmp(mode, "internal-output"))
+		fsync->internal_output = true;
+	else
+		fsync->internal = true;
+
+	return 0;
+}
+
 static int max_des_parse_dt(struct max_des_priv *priv)
 {
 	struct fwnode_handle *fwnode = dev_fwnode(priv->dev);
@@ -3531,6 +3578,10 @@ static int max_des_parse_dt(struct max_des_priv *priv)
 		des->mode = MAX_SERDES_GMSL_TUNNEL_MODE;
 		des->force_tunnel_mode = true;
 	}
+
+	ret = max_des_parse_fsync(priv);
+	if (ret)
+		return ret;
 
 	for (i = 0; i < des->info->num_phys; i++) {
 		phy = &des->phys[i];
