@@ -1441,10 +1441,21 @@ static int max_des_init_link_ser_xlate(struct max_des_priv *priv,
 	ret = max_ser_wait_for_multiple(adapter, addrs, ARRAY_SIZE(addrs),
 					&current_addr);
 	if (ret) {
-		dev_err(priv->dev,
-			"Failed to wait for serializer at 0x%02x or 0x%02x: %d\n",
-			power_up_addr, new_addr, ret);
-		return ret;
+		/*
+         * On AXON-IMX8MP, the ina219 at 0x40 conflicts with the CSI1
+         * MAX96717 serializer at 0x40. Blindly ask the serializer to
+         * move to the new address and wait for it to respond there.
+         */
+		if (!max_ser_change_address(adapter, power_up_addr, new_addr))
+			ret = max_ser_wait(adapter, new_addr);
+		if (ret) {
+			dev_err(priv->dev,
+				"Failed to wait for serializer at 0x%02x or 0x%02x: %d\n",
+				power_up_addr, new_addr, ret);
+			return ret;
+		}
+
+		current_addr = new_addr;
 	}
 
 	ret = max_ser_reset(adapter, current_addr);
@@ -1453,13 +1464,15 @@ static int max_des_init_link_ser_xlate(struct max_des_priv *priv,
 		return ret;
 	}
 
+	/*
+	 * Not fatal, reads at the power-up address can be corrupted as above.
+	 * The wait at the new address below checks that the serializer is back.
+	 */
 	ret = max_ser_wait(adapter, power_up_addr);
-	if (ret) {
-		dev_err(priv->dev,
+	if (ret)
+		dev_dbg(priv->dev,
 			"Failed to wait for serializer at 0x%02x: %d\n",
 			power_up_addr, ret);
-		return ret;
-	}
 
 	ret = max_ser_change_address(adapter, power_up_addr, new_addr);
 	if (ret) {
