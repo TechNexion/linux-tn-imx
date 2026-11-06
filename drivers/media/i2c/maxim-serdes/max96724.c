@@ -164,65 +164,41 @@
 #define MAX96724_BACKTOP32_BPP10DBL1		BIT(6)
 #define MAX96724_BACKTOP32_BPP10DBL1_MODE	BIT(7)
 
-/* FSYNC */
-#define MAX96724_FSYNC_0					0x04a0
-#define   FSYNC_METH_MASK					GENMASK(1, 0)
-#define   FSYNC_METH_SHIFT					0
-#define   FSYNC_MODE_MASK					GENMASK(3, 2)
-#define   FSYNC_MODE_SHIFT					2
-#define   EN_VS_GEN							BIT(4)
-#define   FSYNC_OUT_PIN						BIT(5)
-#define MAX96724_FSYNC_1					0x04a1
-#define   FSYNC_PER_DIV_MASK				GENMASK(3, 0)
-#define   FSYNC_PER_DIV_SHIFT				0
-#define MAX96724_FSYNC_2					0x04a2
-#define   K_VAL_MASK						GENMASK(3, 0)
-#define   K_VAL_SHIFT						0
-#define   K_VAL_SIGN						BIT(4)
-#define   MST_LINK_SEL_MASK					GENMASK(7, 5)
-#define   MST_LINK_SEL_SHIFT				5
-#define MAX96724_FSYNC_P_VAL_L				0x04a3
-#define MAX96724_FSYNC_4					0x04a4
-#define   P_VAL_H_MASK						GENMASK(4, 0)
-#define   P_VAL_H_SHIFT						0
-#define   P_VAL_SIGN						BIT(5)
-#define MAX96724_FSYNC_PERIOD_L				0x04a5
-#define MAX96724_FSYNC_PERIOD_M				0x04a6
-#define MAX96724_FSYNC_PERIOD_H				0x04a7
-#define MAX96724_FSYNC_FRM_DIFF_ERR_THR_L	0x04a8
-#define MAX96724_FSYNC_9					0x04a9
-#define   FRM_DIFF_ERR_THR_H_MASK			GENMASK(4, 0)
-#define   FRM_DIFF_ERR_THR_H_SHIFT			0
-#define MAX96724_FSYNC_OVLP_WINDOW_L		0x04aa
-#define MAX96724_FSYNC_11					0x04ab
-#define   OVLP_WINDOW_H_MASK				GENMASK(4, 0)
-#define   OVLP_WINDOW_H_SHIFT				0
-#define   EN_FSIN_LAST						BIT(7)
-#define MAX96724_FSYNC_15					0x04af
-#define   FS_LINK_0							BIT(0)
-#define   FS_LINK_1							BIT(1)
-#define   FS_LINK_2							BIT(2)
-#define   FS_LINK_3							BIT(3)
-#define   AUTO_FS_LINKS						BIT(4)
-#define   FS_USE_XTAL						BIT(6)
-#define   FS_GPIO_TYPE						BIT(7)
-#define MAX96724_FSYNC_ERR_CNT				0x04b0
-#define MAX96724_FSYNC_17					0x04b1
-#define   FSYNC_ERR_THR_MASK				GENMASK(2, 0)
-#define   FSYNC_ERR_THR_SHIFT				0
-#define   FSYNC_TX_ID_MASK					GENMASK(7, 3)
-#define   FSYNC_TX_ID_SHIFT					3
-#define MAX96724_FSYNC_CALC_FRM_LEN_L		0x04b2
-#define MAX96724_FSYNC_CALC_FRM_LEN_M		0x04b3
-#define MAX96724_FSYNC_CALC_FRM_LEN_H		0x04b4
-#define MAX96724_FSYNC_FRM_DIFF_L			0x04b5
-#define MAX96724_FSYNC_22					0x04b6
-#define   FRM_DIFF_H_MASK					GENMASK(5, 0)
-#define   FRM_DIFF_H_SHIFT					0
-#define   FSYNC_LOCKED						BIT(6)
-#define   FSYNC_LOSS_OF_LOCK				BIT(7)
-#define MAX96724_FSYNC_23					0x04b7
-#define   FSYNC_RST_MODE					BIT(5)
+#define MAX96724_FSYNC_0					0x4a0
+#define MAX96724_FSYNC_0_FSYNC_METH			GENMASK(1, 0)
+#define MAX96724_FSYNC_0_FSYNC_METH_MANUAL	0b00
+#define MAX96724_FSYNC_0_FSYNC_METH_SEMI_AUTO	0b01
+#define MAX96724_FSYNC_0_FSYNC_METH_AUTO	0b10
+#define MAX96724_FSYNC_0_FSYNC_MODE			GENMASK(3, 2)
+#define MAX96724_FSYNC_0_FSYNC_MODE_GEN_ON_IO_OFF	0b00
+#define MAX96724_FSYNC_0_FSYNC_MODE_GEN_ON_IO_ON	0b01
+#define MAX96724_FSYNC_0_FSYNC_MODE_GEN_OFF_IO_ON	0b10
+#define MAX96724_FSYNC_0_FSYNC_MODE_GEN_OFF_IO_OFF	0b11
+#define MAX96724_FSYNC_0_EN_VS_GEN			BIT(4)
+#define MAX96724_FSYNC_0_FSYNC_OUT_PIN		BIT(5)
+
+#define MAX96724_FSYNC_2					0x4a2
+#define MAX96724_FSYNC_2_K_VAL				GENMASK(3, 0)
+#define MAX96724_FSYNC_2_K_VAL_1P71US		0x1
+#define MAX96724_FSYNC_2_K_VAL_SIGN			BIT(4)
+#define MAX96724_FSYNC_2_MST_LINK_SEL		GENMASK(7, 5)
+#define MAX96724_FSYNC_2_MST_LINK_SEL_AUTO	0b100
+
+#define MAX96724_FSYNC_5_PERIOD_L			0x4a5
+#define MAX96724_FSYNC_6_PERIOD_M			0x4a6
+#define MAX96724_FSYNC_7_PERIOD_H			0x4a7
+
+#define MAX96724_FSYNC_15					0x4af
+#define MAX96724_FSYNC_15_FS_LINK			GENMASK(3, 0)
+#define MAX96724_FSYNC_15_AUTO_FS_LINKS		BIT(4)
+#define MAX96724_FSYNC_15_FS_USE_XTAL		BIT(6)
+#define MAX96724_FSYNC_15_FS_GPIO_TPYE		BIT(7)
+
+#define MAX96724_FSYNC_17					0x4b1
+#define MAX96724_FSYNC_17_FSYNC_TX_ID		GENMASK(7, 3)
+
+#define MAX96724_FSYNC_23					0x4b7
+#define MAX96724_FSYNC_23_FSYNC_RST_MODE	BIT(5)
 
 #define MAX96724_MIPI_PHY0					0x8a0
 #define MAX96724_MIPI_PHY0_PHY_CONFIG		GENMASK(4, 0)
@@ -1631,33 +1607,97 @@ static int max96724_init_fsync(struct max_des *des, struct max_des_fsync *fsync)
 	dev_dbg(priv->dev, "%s()\n", __func__);
 
 	if (fsync->internal || fsync->internal_output) {
-		dev_dbg(priv->dev, "fsync internal freq: %d\n", fsync->freq);
-		ret = max96724_reg_write(priv, MAX96724_FSYNC_17, 0x00);
-		ret += max96724_reg_write(priv, MAX96724_FSYNC_2, 0x01);
-		ret += max96724_reg_write(priv, MAX96724_FSYNC_PERIOD_H, (fsync->freq >> 16) & 0xff);
-		ret += max96724_reg_write(priv, MAX96724_FSYNC_PERIOD_M, (fsync->freq >> 8) & 0xff);
-		ret += max96724_reg_write(priv, MAX96724_FSYNC_PERIOD_L, (fsync->freq >> 0) & 0xff);
-		ret += max96724_reg_write(priv, MAX96724_FSYNC_15, 0xcf); // Set GMSL2 type, enable clock for internal frame sync single.
-		 															// Include video pipe 0,1,2,3 in frame sync.
+		ret = max96724_update_bits(priv, MAX96724_FSYNC_17,
+					   MAX96724_FSYNC_17_FSYNC_TX_ID,
+					   field_prep(MAX96724_FSYNC_17_FSYNC_TX_ID, 0x00));
+		if (ret)
+			return ret;
+		ret = max96724_update_bits(priv, MAX96724_FSYNC_2,
+					   MAX96724_FSYNC_2_K_VAL |
+					   MAX96724_FSYNC_2_MST_LINK_SEL,
+					   field_prep(MAX96724_FSYNC_2_K_VAL,
+							MAX96724_FSYNC_2_K_VAL_1P71US) |
+					   		field_prep(MAX96724_FSYNC_2_MST_LINK_SEL,
+							MAX96724_FSYNC_2_MST_LINK_SEL_AUTO));
+		if (ret)
+			return ret;
+		ret = max96724_reg_write(priv, MAX96724_FSYNC_7_PERIOD_H,
+					   (fsync->freq >> 16) & 0xff);
+		if (ret)
+			return ret;
+		ret = max96724_reg_write(priv, MAX96724_FSYNC_6_PERIOD_M,
+					   (fsync->freq >> 8) & 0xff);
+		if (ret)
+			return ret;
+		ret = max96724_reg_write(priv, MAX96724_FSYNC_5_PERIOD_L,
+					   (fsync->freq >> 0) & 0xff);
+		if (ret)
+			return ret;
+		ret = max96724_update_bits(priv, MAX96724_FSYNC_15,
+					   MAX96724_FSYNC_15_FS_LINK,
+					   MAX96724_FSYNC_15_FS_LINK);
+		if (ret)
+			return ret;
+		ret = max96724_update_bits(priv, MAX96724_FSYNC_15,
+					   MAX96724_FSYNC_15_AUTO_FS_LINKS,
+					   0);
+		if (ret)
+			return ret;
+		ret = max96724_update_bits(priv, MAX96724_FSYNC_15,
+					   MAX96724_FSYNC_15_FS_USE_XTAL,
+					   MAX96724_FSYNC_15_FS_USE_XTAL);
+		if (ret)
+			return ret;
+		ret = max96724_update_bits(priv, MAX96724_FSYNC_15,
+					   MAX96724_FSYNC_15_FS_GPIO_TPYE,
+					   MAX96724_FSYNC_15_FS_GPIO_TPYE);
+		if (ret)
+			return ret;
 
-		ret += max96724_update_bits(priv, MAX96724_FSYNC_0, FSYNC_MODE_MASK,
-					  0x01 << FSYNC_MODE_SHIFT);
+		/* Triggered sensors may need FSYNC before CSI stream-on/power-up. */
+		ret = max96724_update_bits(priv, MAX96724_FSYNC_23,
+					   MAX96724_FSYNC_23_FSYNC_RST_MODE,
+					   MAX96724_FSYNC_23_FSYNC_RST_MODE);
+		if (ret)
+			return ret;
+
+		ret = max96724_update_bits(priv, MAX96724_FSYNC_0,
+					   MAX96724_FSYNC_0_FSYNC_MODE |
+					   MAX96724_FSYNC_0_FSYNC_METH,
+					   field_prep(MAX96724_FSYNC_0_FSYNC_MODE,
+					   		fsync->internal ?
+					   		MAX96724_FSYNC_0_FSYNC_MODE_GEN_ON_IO_OFF :
+							MAX96724_FSYNC_0_FSYNC_MODE_GEN_ON_IO_ON));
+		if (ret)
+			return ret;
 	}
 	else if (fsync->external) {
-		dev_dbg(priv->dev, "fsync external\n");
-		ret = max96724_update_bits(priv, MAX96724_FSYNC_17, FSYNC_TX_ID_MASK,
-					  0x07 << FSYNC_TX_ID_SHIFT);	//MFP7 get fsync
-		ret += max96724_reg_write(priv, MAX96724_FSYNC_2, 0x01);
-		ret += max96724_reg_write(priv, MAX96724_GPIO_A_A_7, 0x83);
-		ret += max96724_reg_write(priv, MAX96724_GPIO_A_B_7, 0x27);
-		ret += max96724_reg_write(priv, MAX96724_GPIO_B_B_7, 0x27);
-		ret += max96724_reg_write(priv, MAX96724_GPIO_C_B_7, 0x27);
-		ret += max96724_reg_write(priv, MAX96724_GPIO_D_B_7, 0x27);
-		ret += max96724_reg_write(priv, MAX96724_FSYNC_15, 0x9f); // Set GMSL2 type, disable clock.
-		 															// Include video pipe 0,1,2,3 in frame sync.
-
-		ret += max96724_update_bits(priv, MAX96724_FSYNC_0, FSYNC_MODE_MASK,
-					  0x02 << FSYNC_MODE_SHIFT);
+		ret = max96724_update_bits(priv, MAX96724_FSYNC_15,
+					   MAX96724_FSYNC_15_FS_LINK,
+					   MAX96724_FSYNC_15_FS_LINK);
+		if (ret)
+			return ret;
+		ret = max96724_update_bits(priv, MAX96724_FSYNC_15,
+					   MAX96724_FSYNC_15_AUTO_FS_LINKS,
+					   0);
+		if (ret)
+			return ret;
+		ret = max96724_update_bits(priv, MAX96724_FSYNC_15,
+					   MAX96724_FSYNC_15_FS_USE_XTAL,
+					   0);
+		if (ret)
+			return ret;
+		ret = max96724_update_bits(priv, MAX96724_FSYNC_15,
+					   MAX96724_FSYNC_15_FS_GPIO_TPYE,
+					   MAX96724_FSYNC_15_FS_GPIO_TPYE);
+		if (ret)
+			return ret;
+		ret = max96724_update_bits(priv, MAX96724_FSYNC_0,
+					   MAX96724_FSYNC_0_FSYNC_MODE,
+					   field_prep(MAX96724_FSYNC_0_FSYNC_MODE,
+					   		MAX96724_FSYNC_0_FSYNC_MODE_GEN_OFF_IO_ON));
+		if (ret)
+			return ret;
 	}
 
 	return ret;
