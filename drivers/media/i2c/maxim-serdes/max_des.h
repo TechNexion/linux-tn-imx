@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-2.0 */
 /*
  * Copyright (C) 2025 Analog Devices Inc.
+ * Copyright (C) 2025-2026 TechNexion Inc.
  */
 
 #ifndef MAX_DES_H
@@ -148,6 +149,7 @@ struct max_des {
 	struct max_des_phy *phys;
 	struct max_des_pipe *pipes;
 	struct max_des_link *links;
+	struct max_des_fsync fsync;
 	const struct max_serdes_tpg_entry *tpg_entry;
 	enum max_serdes_tpg_pattern tpg_pattern;
 
@@ -155,8 +157,6 @@ struct max_des {
 	enum max_serdes_gmsl_mode mode;
 	bool force_tunnel_mode;
 	bool active;
-
-	struct max_des_fsync fsync;
 };
 
 int max_des_probe(struct i2c_client *client, struct max_des *des);

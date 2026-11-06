@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-2.0 */
 /*
  * Copyright (C) 2025 Analog Devices Inc.
+ * Copyright (C) 2025-2026 TechNexion Inc.
  */
 
 #ifndef MAX_SERDES_H

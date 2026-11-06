@@ -3,6 +3,7 @@
  * Maxim MAX96717 GMSL2 Serializer Driver
  *
  * Copyright (C) 2025 Analog Devices Inc.
+ * Copyright (C) 2025-2026 TechNexion Inc.
  */
 
 #include <linux/bitfield.h>
@@ -178,6 +179,7 @@
 #define MAX96717_REF_VTG0_REFGEN_RST		BIT(1)
 #define MAX96717_REF_VTG0_REFGEN_PREDEF_FREQ_ALT	BIT(3)
 #define MAX96717_REF_VTG0_REFGEN_PREDEF_FREQ	GENMASK(5, 4)
+#define MAX96717_REF_VTG0_REFGEN_PREDEF_EN	BIT(6)
 
 #define MAX96717_PIO_SLEW_0					0x56f
 #define MAX96717_PIO_SLEW_0_PIO00_SLEW		GENMASK(1, 0)
@@ -223,6 +225,7 @@ struct max96717_priv {
 
 	struct clk_hw clk_hw;
 	u8 pll_predef_index;
+	bool rclkout_muxed;
 };
 
 struct max96717_chip_info {
@@ -251,7 +254,7 @@ static const struct regmap_config max96717_i2c_regmap = {
 	.max_register = 0x1f00,
 };
 
-static int __maybe_unused max96717_reg_read(struct max96717_priv *priv, unsigned int reg,
+static int max96717_reg_read(struct max96717_priv *priv, unsigned int reg,
 					    unsigned int *val)
 {
 	int ret = 0;
@@ -262,7 +265,7 @@ static int __maybe_unused max96717_reg_read(struct max96717_priv *priv, unsigned
 	return ret;
 }
 
-static int __maybe_unused max96717_reg_write(struct max96717_priv *priv, unsigned int reg,
+static int max96717_reg_write(struct max96717_priv *priv, unsigned int reg,
 					     unsigned int val)
 {
 	dev_dbg(priv->dev, "%s(): reg [0x%04x], data [0x%02x]\n", __func__, reg, val);
@@ -270,7 +273,7 @@ static int __maybe_unused max96717_reg_write(struct max96717_priv *priv, unsigne
 	return regmap_write(priv->regmap, reg, val);
 }
 
-static int __maybe_unused max96717_set_bits(struct max96717_priv *priv, unsigned int reg,
+static int max96717_set_bits(struct max96717_priv *priv, unsigned int reg,
 					     unsigned int bits)
 {
 	dev_dbg(priv->dev, "%s(): reg [0x%04x], bits [0x%02x]\n", __func__, reg, bits);
@@ -278,7 +281,7 @@ static int __maybe_unused max96717_set_bits(struct max96717_priv *priv, unsigned
 	return regmap_set_bits(priv->regmap, reg, bits);
 }
 
-static int __maybe_unused max96717_update_bits(struct max96717_priv *priv, unsigned int reg,
+static int max96717_update_bits(struct max96717_priv *priv, unsigned int reg,
 					     unsigned int mask, unsigned int val)
 {
 	dev_dbg(priv->dev, "%s(): reg [0x%04x], mask [0x%02x], val [0x%02x]\n", __func__, reg, mask, val);
@@ -286,7 +289,7 @@ static int __maybe_unused max96717_update_bits(struct max96717_priv *priv, unsig
 	return regmap_update_bits(priv->regmap, reg, mask, val);
 }
 
-static int __maybe_unused max96717_assign_bits(struct max96717_priv *priv, unsigned int reg,
+static int max96717_assign_bits(struct max96717_priv *priv, unsigned int reg,
 					     unsigned int bits, bool val)
 {
 	dev_dbg(priv->dev, "%s(): reg [0x%04x], bits [0x%02x], val [0x%02x]\n", __func__, reg, bits, val);
@@ -294,7 +297,7 @@ static int __maybe_unused max96717_assign_bits(struct max96717_priv *priv, unsig
 	return regmap_assign_bits(priv->regmap, reg, bits, val);
 }
 
-static int __maybe_unused max96717_clear_bits(struct max96717_priv *priv, unsigned int reg,
+static int max96717_clear_bits(struct max96717_priv *priv, unsigned int reg,
 					     unsigned int bits)
 {
 	dev_dbg(priv->dev, "%s(): reg [0x%04x], bits [0x%02x]\n", __func__, reg, bits);
@@ -302,7 +305,7 @@ static int __maybe_unused max96717_clear_bits(struct max96717_priv *priv, unsign
 	return regmap_clear_bits(priv->regmap, reg, bits);
 }
 
-static int __maybe_unused max96717_multi_reg_write(struct max96717_priv *priv, const struct reg_sequence *regs,
+static int max96717_multi_reg_write(struct max96717_priv *priv, const struct reg_sequence *regs,
 					     int num)
 {
 	for (int i = 0; i < num; i++) {
@@ -310,24 +313,6 @@ static int __maybe_unused max96717_multi_reg_write(struct max96717_priv *priv, c
 	}
 
 	return regmap_multi_reg_write(priv->regmap, regs, num);
-}
-
-static int max96717_wait_for_device(struct max96717_priv *priv)
-{
-	unsigned int val;
-	int ret, err;
-
-	dev_dbg(priv->dev, "%s()\n", __func__);
-
-	err = read_poll_timeout(max96717_reg_read, ret,
-				!ret && val,
-				100 * USEC_PER_MSEC,
-				1 * USEC_PER_SEC, false,
-				priv, MAX96717_REG0, &val);
-	if (err)
-		dev_err(priv->dev, "Timeout waiting for serializer: %d\n", ret);
-
-	return err;
 }
 
 #define MAX96717_PIN(n) \
@@ -411,7 +396,7 @@ static const struct pinfunction max96717_functions[] = {
 #define MAX96717_PINCTRL_RX_EN			MAX96717_PINCTRL_X(7)
 
 static const struct pinconf_generic_params max96717_cfg_params[] = {
-	{ "maxim,jitter-compensation", MAX96717_PINCTRL_JITTER_COMPENSATION_EN, 0 },
+	{ "maxim,jitter-compensation", MAX96717_PINCTRL_JITTER_COMPENSATION_EN, 1 },
 	{ "maxim,tx-id", MAX96717_PINCTRL_TX_ID, 0 },
 	{ "maxim,rx-id", MAX96717_PINCTRL_RX_ID, 0 },
 };
@@ -775,9 +760,15 @@ static int max96717_mux_set_rclkout(struct max96717_priv *priv, unsigned int gro
 	if (ret)
 		return ret;
 
-	return max96717_assign_bits(priv, MAX96717_REG3,
+	ret = max96717_assign_bits(priv, MAX96717_REG3,
 				  MAX96717_REG3_RCLK_ALT,
 				  group == MAX96717_RCLK_ALT_MFP);
+	if (ret)
+		return ret;
+
+	priv->rclkout_muxed = true;
+
+	return 0;
 }
 
 static int max96717_mux_set(struct pinctrl_dev *pctldev, unsigned int selector,
@@ -1407,8 +1398,10 @@ static const struct pinctrl_ops max96717_ctrl_ops = {
 	.get_groups_count = max96717_ctrl_get_groups_count,
 	.get_group_name = max96717_ctrl_get_group_name,
 	.get_group_pins = max96717_ctrl_get_group_pins,
+#if IS_BUILTIN(CONFIG_OF)
 	.dt_node_to_map = pinconf_generic_dt_node_to_map_pin,
 	.dt_free_map = pinconf_generic_dt_free_map,
+#endif
 };
 
 static const struct pinconf_ops max96717_conf_ops = {
@@ -1499,7 +1492,7 @@ static unsigned int max96717_clk_find_best_index(struct max96717_priv *priv,
 	unsigned long diff_new, diff_old = U32_MAX;
 
 	for (i = 0; i < ARRAY_SIZE(max96717_predef_freqs); i++) {
-		diff_new = abs(rate - max96717_predef_freqs[i].freq);
+		diff_new = abs_diff(rate, max96717_predef_freqs[i].freq);
 		if (diff_new < diff_old) {
 			diff_old = diff_new;
 			idx = i;
@@ -1557,6 +1550,7 @@ static int max96717_clk_set_rate(struct clk_hw *hw, unsigned long rate,
 		val |= MAX96717_REF_VTG0_REFGEN_EN;
 
 	val |= MAX96717_REF_VTG0_REFGEN_RST;
+	val |= MAX96717_REF_VTG0_REFGEN_PREDEF_EN;
 
 	ret = max96717_reg_write(priv, MAX96717_REF_VTG0, val);
 	if (ret)
@@ -1600,9 +1594,15 @@ static int max96717_register_clkout(struct max96717_priv *priv)
 	struct clk_init_data init = { .ops = &max96717_clk_ops };
 	int ret;
 
-	ret = max96717_mux_set_rclkout(priv, MAX96717_RCLK_MFP);
-	if (ret)
-		return ret;
+	/*
+	 * Only fall back to the default pin if pinctrl has not already routed
+	 * RCLKOUT, to avoid overriding the mux and slew rate chosen in DT.
+	 */
+	if (!priv->rclkout_muxed) {
+		ret = max96717_mux_set_rclkout(priv, MAX96717_RCLK_MFP);
+		if (ret)
+			return ret;
+	}
 
 	init.name = kasprintf(GFP_KERNEL, "max96717.%s.clk_out", dev_name(dev));
 	if (!init.name)
@@ -1676,6 +1676,24 @@ static int max96717_gpiochip_probe(struct max96717_priv *priv)
 	};
 
 	return devm_gpiochip_add_data(dev, &priv->gc, priv);
+}
+
+static int max96717_wait_for_device(struct max96717_priv *priv)
+{
+	unsigned int val;
+	int ret, err;
+
+	dev_dbg(priv->dev, "%s()\n", __func__);
+
+	err = read_poll_timeout(max96717_reg_read, ret,
+				!ret && val,
+				100 * USEC_PER_MSEC,
+				1 * USEC_PER_SEC, false,
+				priv, MAX96717_REG0, &val);
+	if (err)
+		dev_err(priv->dev, "Timeout waiting for serializer: %d\n", ret);
+
+	return err;
 }
 
 static int max96717_probe(struct i2c_client *client)
@@ -1785,4 +1803,5 @@ module_i2c_driver(max96717_i2c_driver);
 MODULE_IMPORT_NS("MAX_SERDES");
 MODULE_DESCRIPTION("MAX96717 GMSL2 Serializer Driver");
 MODULE_AUTHOR("Cosmin Tanislav <cosmin.tanislav@analog.com>");
+MODULE_AUTHOR("TechNexion Inc.");
 MODULE_LICENSE("GPL");

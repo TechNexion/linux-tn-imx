@@ -3,6 +3,7 @@
  * Maxim MAX96724 Quad GMSL2 Deserializer Driver
  *
  * Copyright (C) 2025 Analog Devices Inc.
+ * Copyright (C) 2025-2026 TechNexion Inc.
  */
 
 #include <linux/bitfield.h>
@@ -58,6 +59,8 @@
 #define MAX96724_DEBUG_EXTRA_PCLK_SRC_75MHZ	0b01
 #define MAX96724_DEBUG_EXTRA_PCLK_SRC_USE_PIPE	0b10
 
+#define MAX96724_CTRL12(x)					(0xa + (x) - 1)
+
 #define MAX96724_REG26(x)					(0x10 + (x) / 2)
 #define MAX96724_REG26_RX_RATE_PHY(x)		(GENMASK(1, 0) << (4 * ((x) % 2)))
 #define MAX96724_REG26_RX_RATE_3GBPS		0b01
@@ -70,7 +73,7 @@
 #define MAX96724_CTRL1_RESET_ONESHOT		GENMASK(3, 0)
 
 #define MAX96724_CTRL3						0x1a
-#define MAX96724_CTRL3_LOCKED_A				BIT(3)
+#define MAX96724_CTRL_LOCKED				BIT(3)
 
 #define MAX96724_VIDEO_PIPE_SEL(p)			(0xf0 + (p) / 2)
 #define MAX96724_VIDEO_PIPE_SEL_STREAM(p)	(GENMASK(1, 0) << (4 * ((p) % 2)))
@@ -79,6 +82,9 @@
 #define MAX96724_VIDEO_PIPE_EN				0xf4
 #define MAX96724_VIDEO_PIPE_EN_MASK(p)		BIT(p)
 #define MAX96724_VIDEO_PIPE_EN_STREAM_SEL_ALL	BIT(4)
+
+#define MAX96724_VIDEO_RX0(p)				(0x100 + (p) * 0x12)
+#define MAX96724_VIDEO_RX0_LINE_CRC_EN		BIT(1)
 
 #define MAX96724_VIDEO_RX0(p)				(0x100 + (p) * 0x12)
 #define MAX96724_VIDEO_RX0_LINE_CRC_EN		BIT(1)
@@ -357,6 +363,7 @@ struct max96724_priv {
 
 	struct gpio_desc *gpiod_enable;
 	unsigned int cc_port_cfg;
+	bool cc_port_crossover;
 
 	unsigned int gpio_rx_links;
 	bool gpio_rx_links_valid;
@@ -379,7 +386,7 @@ struct max96724_chip_info {
 #define des_to_priv(_des) \
 	container_of(_des, struct max96724_priv, des)
 
-static int __maybe_unused max96724_reg_read(struct max96724_priv *priv, unsigned int reg,
+static int max96724_reg_read(struct max96724_priv *priv, unsigned int reg,
 					    unsigned int *val)
 {
 	int ret = 0;
@@ -390,7 +397,7 @@ static int __maybe_unused max96724_reg_read(struct max96724_priv *priv, unsigned
 	return ret;
 }
 
-static int __maybe_unused max96724_reg_write(struct max96724_priv *priv, unsigned int reg,
+static int max96724_reg_write(struct max96724_priv *priv, unsigned int reg,
 					     unsigned int val)
 {
 	dev_dbg(priv->dev, "%s(): reg [0x%04x], data [0x%02x]\n", __func__, reg, val);
@@ -398,7 +405,7 @@ static int __maybe_unused max96724_reg_write(struct max96724_priv *priv, unsigne
 	return regmap_write(priv->regmap, reg, val);
 }
 
-static int __maybe_unused max96724_set_bits(struct max96724_priv *priv, unsigned int reg,
+static int max96724_set_bits(struct max96724_priv *priv, unsigned int reg,
 					     unsigned int bits)
 {
 	dev_dbg(priv->dev, "%s(): reg [0x%04x], bits [0x%02x]\n", __func__, reg, bits);
@@ -406,7 +413,7 @@ static int __maybe_unused max96724_set_bits(struct max96724_priv *priv, unsigned
 	return regmap_set_bits(priv->regmap, reg, bits);
 }
 
-static int __maybe_unused max96724_update_bits(struct max96724_priv *priv, unsigned int reg,
+static int max96724_update_bits(struct max96724_priv *priv, unsigned int reg,
 					     unsigned int mask, unsigned int val)
 {
 	dev_dbg(priv->dev, "%s(): reg [0x%04x], mask [0x%02x], val [0x%02x]\n", __func__, reg, mask, val);
@@ -414,7 +421,7 @@ static int __maybe_unused max96724_update_bits(struct max96724_priv *priv, unsig
 	return regmap_update_bits(priv->regmap, reg, mask, val);
 }
 
-static int __maybe_unused max96724_assign_bits(struct max96724_priv *priv, unsigned int reg,
+static int max96724_assign_bits(struct max96724_priv *priv, unsigned int reg,
 					     unsigned int bits, bool val)
 {
 	dev_dbg(priv->dev, "%s(): reg [0x%04x], bits [0x%02x], val [0x%02x]\n", __func__, reg, bits, val);
@@ -422,7 +429,7 @@ static int __maybe_unused max96724_assign_bits(struct max96724_priv *priv, unsig
 	return regmap_assign_bits(priv->regmap, reg, bits, val);
 }
 
-static int __maybe_unused max96724_clear_bits(struct max96724_priv *priv, unsigned int reg,
+static int max96724_clear_bits(struct max96724_priv *priv, unsigned int reg,
 					     unsigned int bits)
 {
 	dev_dbg(priv->dev, "%s(): reg [0x%04x], bits [0x%02x]\n", __func__, reg, bits);
@@ -430,7 +437,7 @@ static int __maybe_unused max96724_clear_bits(struct max96724_priv *priv, unsign
 	return regmap_clear_bits(priv->regmap, reg, bits);
 }
 
-static int __maybe_unused max96724_multi_reg_write(struct max96724_priv *priv, const struct reg_sequence *regs,
+static int max96724_multi_reg_write(struct max96724_priv *priv, const struct reg_sequence *regs,
 					     int num)
 {
 	for (int i = 0; i < num; i++) {
@@ -1155,7 +1162,16 @@ static unsigned int max96724_phy_id(struct max_des *des, struct max_des_phy *phy
 	if (phy->index == 0 && num_hw_data_lanes == 4)
 		return 1;
 
-	if (phy->index == 1 && !des->phys[1].enabled)
+	/*
+	 * PHY 1 takes PHY 0's identifier only when it has no data lanes of its
+	 * own, meaning it is absorbed into PHY 0.
+	 *
+	 * A disabled PHY 1 that still owns lanes keeps its own identifier. It
+	 * is a candidate for the unused PHY that unmapped data is discarded
+	 * to, so aliasing it here would send that data to PHY 0 instead, which
+	 * may be streaming.
+	 */
+	if (phy->index == 1 && !des->phys[1].enabled && !num_hw_data_lanes)
 		return 0;
 
 	return phy->index;
@@ -1323,6 +1339,10 @@ static int max96724_init(struct max_des *des)
 			return ret;
 	}
 
+	/*
+	 * The serializer control channel is available through local I2C port 0
+	 * by default. Enable crossover only when local port 1 is selected.
+	 */
 	if (priv->cc_port_cfg == MAX96724_REG3_CC_PORT_CFG_PORT1) {
 		/* Enable I2C control ports crossover. */
 		ret = max96724_set_bits(priv, MAX96724_REG7,
@@ -1896,6 +1916,53 @@ static int max96724_set_pipe_tunnel_enable(struct max_des *des,
 				  MAX96724_MIPI_TX54_TUN_EN, enable);
 }
 
+static int max96724_read_link_locked(struct max96724_priv *priv,
+				     unsigned int index, bool *locked)
+{
+	unsigned int reg, val;
+	int ret;
+
+	reg = index == 0 ? MAX96724_CTRL3 : MAX96724_CTRL12(index);
+
+	ret = max96724_reg_read(priv, reg, &val);
+	if (ret)
+		return ret;
+
+	*locked = val & MAX96724_CTRL_LOCKED;
+
+	return 0;
+}
+
+static int max96724_wait_for_link_lock(struct max96724_priv *priv,
+				       unsigned int mask)
+{
+	unsigned int i;
+	bool locked;
+	int ret, err;
+
+	for (i = 0; i < priv->des.info->num_links; i++) {
+		if (!(mask & BIT(i)))
+			continue;
+
+		err = read_poll_timeout(max96724_read_link_locked, ret,
+					ret || locked,
+					10 * USEC_PER_MSEC,
+					200 * USEC_PER_MSEC, true,
+					priv, i, &locked);
+		if (ret)
+			return ret;
+
+		if (err) {
+			dev_dbg(priv->dev,
+				"Timeout waiting for link %u lock\n", i);
+
+			return err;
+		}
+	}
+
+	return 0;
+}
+
 static int max96724_select_links(struct max_des *des, unsigned int mask)
 {
 	struct max96724_priv *priv = des_to_priv(des);
@@ -1924,11 +1991,7 @@ static int max96724_select_links(struct max_des *des, unsigned int mask)
 	if (ret)
 		return ret;
 
-	msleep(60);
-
-	max96724_reg_read(priv, MAX96724_CTRL3, &val);
-
-	return 0;
+	return max96724_wait_for_link_lock(priv, mask);
 }
 
 static int max96724_set_link_version(struct max_des *des,
@@ -2390,4 +2453,5 @@ module_i2c_driver(max96724_i2c_driver);
 MODULE_IMPORT_NS("MAX_SERDES");
 MODULE_DESCRIPTION("Maxim MAX96724 Quad GMSL2 Deserializer Driver");
 MODULE_AUTHOR("Cosmin Tanislav <cosmin.tanislav@analog.com>");
+MODULE_AUTHOR("TechNexion Inc.");
 MODULE_LICENSE("GPL");

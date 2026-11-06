@@ -3,6 +3,7 @@
  * Maxim GMSL2 Serializer Driver
  *
  * Copyright (C) 2025 Analog Devices Inc.
+ * Copyright (C) 2025-2026 TechNexion Inc.
  */
 
 #include <linux/delay.h>
@@ -90,8 +91,13 @@ static inline unsigned int max_ser_phy_to_pad(struct max_ser *ser,
 
 static inline unsigned int max_ser_num_pads(struct max_ser *ser)
 {
-	return ser->ops->num_phys + MAX_SER_NUM_LINKS +
-	       (ser->ops->set_tpg ? 1 : 0);
+	return ser->ops->num_phys + MAX_SER_NUM_LINKS;
+	/*
+	 * TODO: once MEDIA_PAD_FL_INTERNAL is enabled in the uAPI we
+	 * can add the TPG pad:
+	 *	return ser->ops->num_phys + MAX_SER_NUM_LINKS +
+	 *		(ser->ops->set_tpg ? 1 : 0);
+	 */
 }
 
 static struct max_ser_phy *max_ser_pad_to_phy(struct max_ser *ser, u32 pad)
@@ -395,6 +401,7 @@ static void max_ser_i2c_atr_deinit(struct max_ser_priv *priv)
 	i2c_atr_del_adapter(priv->atr, 0);
 
 	i2c_atr_delete(priv->atr);
+	priv->atr = NULL;
 }
 
 static int max_ser_i2c_atr_init(struct max_ser_priv *priv)
@@ -418,10 +425,8 @@ static int max_ser_i2c_atr_init(struct max_ser_priv *priv)
 	i2c_atr_set_driver_data(priv->atr, priv);
 
 	ret = i2c_atr_add_adapter(priv->atr, &desc);
-	if (ret) {
-		i2c_atr_delete(priv->atr);
-		priv->atr = NULL;
-	}
+	if (ret)
+		max_ser_i2c_atr_deinit(priv);
 
 	return ret;
 }
@@ -602,7 +607,8 @@ static int max_ser_get_pipe_vcs_dts(struct max_ser_priv *priv,
 static int max_ser_get_pipe_mode(struct max_ser_priv *priv,
 				 struct v4l2_subdev_state *state,
 				 struct max_ser_pipe *pipe,
-				 struct max_ser_pipe_mode *mode)
+				 struct max_ser_pipe_mode *mode,
+				 u64 *streams_masks)
 {
 	struct v4l2_subdev_route *route;
 	struct max_ser *ser = priv->ser;
@@ -619,6 +625,9 @@ static int max_ser_get_pipe_mode(struct max_ser_priv *priv,
 	for_each_active_route(&state->routing, route) {
 		struct max_ser_route_hw hw;
 		unsigned int bpp;
+
+		if (!(BIT_ULL(route->sink_stream) & streams_masks[route->sink_pad]))
+			continue;
 
 		ret = max_ser_route_to_hw(priv, state, route, &hw);
 		if (ret)
@@ -760,7 +769,7 @@ static int max_ser_update_pipe(struct max_ser_priv *priv,
 	if (ret)
 		goto err_free_dts;
 
-	ret = max_ser_get_pipe_mode(priv, state, pipe, &mode);
+	ret = max_ser_get_pipe_mode(priv, state, pipe, &mode, streams_masks);
 	if (ret)
 		goto err_free_dts;
 
@@ -790,7 +799,8 @@ static int max_ser_update_pipe(struct max_ser_priv *priv,
 	return 0;
 
 err_revert_mode:
-	max_ser_set_pipe_mode(priv, pipe, &pipe->mode);
+	if (ser->ops->set_pipe_mode)
+		ser->ops->set_pipe_mode(ser, pipe, &pipe->mode);
 
 err_revert_vcs:
 	if (ser->ops->set_pipe_vcs)
@@ -804,11 +814,12 @@ err_free_dts:
 
 static int max_ser_update_phy(struct max_ser_priv *priv,
 			      struct v4l2_subdev_state *state,
-			      struct max_ser_phy *phy, u64 *streams_masks)
+			      struct max_ser_phy *phy, u64 *streams_masks,
+			      u64 *old_streams_masks)
 {
 	struct max_ser *ser = priv->ser;
 	u32 pad = max_ser_phy_to_pad(ser, phy);
-	bool enable_changed = !streams_masks[pad] != !priv->streams_masks[pad];
+	bool enable_changed = !streams_masks[pad] != !old_streams_masks[pad];
 	bool enable = !!streams_masks[pad];
 	struct max_ser_pipe *pipe;
 	int ret;
@@ -854,7 +865,7 @@ err_revert_phy_disable:
 
 static int max_ser_update_phys(struct max_ser_priv *priv,
 			       struct v4l2_subdev_state *state,
-			       u64 *streams_masks)
+			       u64 *streams_masks, u64 *old_streams_masks)
 {
 	struct max_ser *ser = priv->ser;
 	unsigned int failed_update_phy_id = ser->ops->num_phys;
@@ -864,7 +875,8 @@ static int max_ser_update_phys(struct max_ser_priv *priv,
 	for (i = 0; i < ser->ops->num_phys; i++) {
 		struct max_ser_phy *phy = &ser->phys[i];
 
-		ret = max_ser_update_phy(priv, state, phy, streams_masks);
+		ret = max_ser_update_phy(priv, state, phy, streams_masks,
+					 old_streams_masks);
 		if (ret) {
 			failed_update_phy_id = i;
 			goto err;
@@ -877,7 +889,8 @@ err:
 	for (i = 0; i < failed_update_phy_id; i++) {
 		struct max_ser_phy *phy = &ser->phys[i];
 
-		max_ser_update_phy(priv, state, phy, priv->streams_masks);
+		max_ser_update_phy(priv, state, phy, old_streams_masks,
+				   streams_masks);
 	}
 
 	return ret;
@@ -955,8 +968,7 @@ static int max_ser_update_tpg(struct max_ser_priv *priv,
 
 static int max_ser_update_streams(struct v4l2_subdev *sd,
 				  struct v4l2_subdev_state *state,
-				  u32 pad, u64 updated_streams_mask, bool enable,
-				  bool propagate)
+				  u32 pad, u64 updated_streams_mask, bool enable)
 {
 	struct max_ser_priv *priv = v4l2_get_subdevdata(sd);
 	struct max_ser *ser = priv->ser;
@@ -970,7 +982,7 @@ static int max_ser_update_streams(struct v4l2_subdev *sd,
 	if (ret)
 		return ret;
 
-	if (!enable && propagate) {
+	if (!enable) {
 		ret = max_ser_enable_disable_streams(priv, state, pad,
 						     updated_streams_mask, enable);
 		if (ret)
@@ -981,11 +993,12 @@ static int max_ser_update_streams(struct v4l2_subdev *sd,
 	if (ret)
 		goto err_revert_streams_disable;
 
-	ret = max_ser_update_phys(priv, state, streams_masks);
+	ret = max_ser_update_phys(priv, state, streams_masks,
+				  priv->streams_masks);
 	if (ret)
 		goto err_revert_update_tpg;
 
-	if (enable && propagate) {
+	if (enable) {
 		ret = max_ser_enable_disable_streams(priv, state, pad,
 						     updated_streams_mask, enable);
 		if (ret)
@@ -999,13 +1012,13 @@ static int max_ser_update_streams(struct v4l2_subdev *sd,
 	return 0;
 
 err_revert_phys_update:
-	max_ser_update_phys(priv, state, priv->streams_masks);
+	max_ser_update_phys(priv, state, priv->streams_masks, streams_masks);
 
 err_revert_update_tpg:
 	max_ser_update_tpg(priv, state, priv->streams_masks);
 
 err_revert_streams_disable:
-	if (!enable && propagate)
+	if (!enable)
 		max_ser_enable_disable_streams(priv, state, pad,
 					       updated_streams_mask, !enable);
 
@@ -1700,14 +1713,14 @@ static int max_ser_enable_streams(struct v4l2_subdev *sd,
 				  struct v4l2_subdev_state *state,
 				  u32 pad, u64 streams_mask)
 {
-	return max_ser_update_streams(sd, state, pad, streams_mask, true, true);
+	return max_ser_update_streams(sd, state, pad, streams_mask, true);
 }
 
 static int max_ser_disable_streams(struct v4l2_subdev *sd,
 				   struct v4l2_subdev_state *state,
 				   u32 pad, u64 streams_mask)
 {
-	return max_ser_update_streams(sd, state, pad, streams_mask, false, true);
+	return max_ser_update_streams(sd, state, pad, streams_mask, false);
 }
 
 /*
@@ -1731,8 +1744,7 @@ static int max_ser_s_stream(struct v4l2_subdev *sd, int enable)
 			streams_mask |= BIT_ULL(route->source_stream);
 	}
 
-	ret = max_ser_update_streams(sd, state, pad, streams_mask, enable,
-				     false);
+	ret = max_ser_update_streams(sd, state, pad, streams_mask, enable);
 	v4l2_subdev_unlock_state(state);
 
 	return ret;
@@ -1955,6 +1967,7 @@ static int max_ser_notify_bound(struct v4l2_async_notifier *nf,
 	if (ret) {
 		dev_err(priv->dev, "Unable to link %s:%u -> %s:%u\n",
 			source->sd->name, source->pad, priv->sd.name, pad);
+		source->sd = NULL;
 		return ret;
 	}
 
@@ -2107,13 +2120,24 @@ err_free_ctrl:
 	return ret;
 }
 
+static void max_ser_put_source_ep_fwnodes(struct max_ser_priv *priv)
+{
+	struct max_ser *ser = priv->ser;
+	unsigned int i;
+
+	for (i = 0; i < ser->ops->num_phys; i++) {
+		fwnode_handle_put(priv->sources[i].ep_fwnode);
+		priv->sources[i].ep_fwnode = NULL;
+	}
+}
+
 static void max_ser_v4l2_unregister(struct max_ser_priv *priv)
 {
 	struct v4l2_subdev *sd = &priv->sd;
 
-	max_ser_v4l2_notifier_unregister(priv);
 	v4l2_async_unregister_subdev(sd);
 	v4l2_subdev_cleanup(sd);
+	max_ser_v4l2_notifier_unregister(priv);
 	media_entity_cleanup(&sd->entity);
 	v4l2_ctrl_handler_free(&priv->ctrl_handler);
 }
@@ -2146,6 +2170,11 @@ static int max_ser_parse_sink_dt_endpoint(struct max_ser_priv *priv,
 	if (ret) {
 		dev_err(priv->dev, "Could not parse endpoint on port %u\n", pad);
 		return ret;
+	}
+
+	if (!v4l2_ep.bus.mipi_csi2.num_data_lanes) {
+		dev_err(priv->dev, "No data lanes on port %u\n", pad);
+		return -EINVAL;
 	}
 
 	phy->mipi = v4l2_ep.bus.mipi_csi2;
@@ -2312,15 +2341,15 @@ int max_ser_probe(struct i2c_client *client, struct max_ser *ser)
 
 	ret = max_ser_parse_dt(priv);
 	if (ret)
-		return ret;
+		goto err_put_source_ep_fwnodes;
 
 	ret = max_ser_init(priv);
 	if (ret)
-		return ret;
+		goto err_put_source_ep_fwnodes;
 
 	ret = max_ser_i2c_adapter_init(priv);
 	if (ret)
-		return ret;
+		goto err_put_source_ep_fwnodes;
 
 	ret = max_ser_v4l2_register(priv);
 	if (ret)
@@ -2330,6 +2359,9 @@ int max_ser_probe(struct i2c_client *client, struct max_ser *ser)
 
 err_i2c_adapter_deinit:
 	max_ser_i2c_adapter_deinit(priv);
+
+err_put_source_ep_fwnodes:
+	max_ser_put_source_ep_fwnodes(priv);
 
 	return ret;
 }
@@ -2342,6 +2374,8 @@ int max_ser_remove(struct max_ser *ser)
 	max_ser_v4l2_unregister(priv);
 
 	max_ser_i2c_adapter_deinit(priv);
+
+	max_ser_put_source_ep_fwnodes(priv);
 
 	return 0;
 }

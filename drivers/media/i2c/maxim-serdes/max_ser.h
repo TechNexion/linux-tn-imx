@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-2.0 */
 /*
  * Copyright (C) 2025 Analog Devices Inc.
+ * Copyright (C) 2025-2026 TechNexion Inc.
  */
 
 #ifndef MAX_SER_H
@@ -13,15 +14,15 @@
 
 #include "max_serdes.h"
 
-#define MAX_SER_REG0				0x0
+#define MAX_SER_REG0					0x0
 #define MAX_SER_REG0_DEV_ADDR			GENMASK(7, 1)
 
-#define MAX_SER_CTRL0				0x10
+#define MAX_SER_CTRL0					0x10
 #define MAX_SER_CTRL0_RESET_ALL			BIT(7)
 
 #define MAX_SER_CFGI_INFOFR_TR3			0x7b
 #define MAX_SER_CFGL_SPI_TR3			0x83
-#define MAX_SER_CFGC_CC_TR3			0x8b
+#define MAX_SER_CFGC_CC_TR3				0x8b
 #define MAX_SER_CFGC_GPIO_TR3			0x93
 #define MAX_SER_CFGL_IIC_X_TR3			0xa3
 #define MAX_SER_CFGL_IIC_Y_TR3			0xab
