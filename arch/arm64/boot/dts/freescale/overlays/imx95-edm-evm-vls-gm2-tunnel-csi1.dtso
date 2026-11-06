@@ -1,12 +1,14 @@
 // SPDX-License-Identifier: (GPL-2.0 OR MIT)
 /*
- * Vision Overlay for TechNexion TEVS using Maxim GMSL
- * Configuration: Quad Camera (VLS-GM2) in tunnel mode on CSI1 via MAX96724 Deserializer
+ * Vision Overlay for TechNexion VLS-GM2 camera
+ * Configuration:
+ * - CSI1: MAX96724 + 4x VLS-GM2 (FAKRA)
+ * - Mode: tunnel
  * Note: Configures Combo PHY for CSI1 RX mode
  *
- * Copyright 2024 TechNexion Ltd.
+ * Copyright 2024-2026 TechNexion Ltd.
  *
- * Author: Richard Hu <richard.hu@technexion.com>
+ * Author: Tommy Hsu <tommy.hsu@technexion.com>
  *
  */
 
@@ -16,9 +18,6 @@
 #include <dt-bindings/gpio/gpio.h>
 
 /* VLS-GM2 on MIPI CSI1 */
-
-
-
 &lpi2c4 {
 	#address-cells = <1>;
 	#size-cells = <0>;
@@ -31,6 +30,10 @@
 
 		#address-cells = <1>;
 		#size-cells = <0>;
+
+		gpio-controller;
+		#gpio-cells = <2>;
+		gpio-ranges = <&des_1 0 0 8>;
 
 		enable-gpios = <&tca9555_c21 13 GPIO_ACTIVE_HIGH>;
 		maxim,tunnel-mode;

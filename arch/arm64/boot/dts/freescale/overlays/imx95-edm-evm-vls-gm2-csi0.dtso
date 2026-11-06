@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: (GPL-2.0 OR MIT)
 /*
- * Vision Overlay for TechNexion TEVS using Maxim GMSL
- * Configuration: Quad Camera (VLS-GM2) on CSI0 via MAX96724 Deserializer
+ * Vision Overlay for TechNexion VLS-GM2 camera
+ * Configuration:
+ * - CSI0: MAX96724 + 4x VLS-GM2 (FAKRA)
+ * - Mode: pixel
  *
- * Copyright 2024 TechNexion Ltd.
+ * Copyright 2024-2026 TechNexion Ltd.
  *
- * Author: Richard Hu <richard.hu@technexion.com>
+ * Author: Nian Yang <nian.yang@technexion.com>
  *
  */
 
@@ -13,8 +15,6 @@
 /plugin/;
 
 #include <dt-bindings/gpio/gpio.h>
-
-
 
 /* VLS-GM2 on MIPI CSI0 */
 &lpi2c2 {
@@ -29,6 +29,10 @@
 
 		#address-cells = <1>;
 		#size-cells = <0>;
+
+		gpio-controller;
+		#gpio-cells = <2>;
+		gpio-ranges = <&des_0 0 0 8>;
 
 		enable-gpios = <&tca9555_c21 12 GPIO_ACTIVE_HIGH>;
 
