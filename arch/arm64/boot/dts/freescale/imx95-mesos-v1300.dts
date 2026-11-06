@@ -168,6 +168,10 @@
 	};
 };
 
+&flexcan3 {
+	status = "disabled";
+};
+
 &dispmix_csr {
 	status = "disabled";
 };
@@ -192,9 +196,7 @@
 	pinctrl-0 = <&pinctrl_gpio2>;
 	gpio-line-names =	\
 		"", "", "", "", "", "", "", "",	\
-		"EXT_IN_0", "", "EXT_OUT_0", "", "", "", "", "",	\
-		"", "", "", "", "", "", "", "",	\
-		"", "", "", "", "", "", "", "";
+		"EXT_IN_0", "", "EXT_OUT_0";
 };
 
 &isi {
