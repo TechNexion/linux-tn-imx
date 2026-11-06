@@ -8,10 +8,15 @@
 #include <linux/bitfield.h>
 #include <linux/delay.h>
 #include <linux/gpio/consumer.h>
+#include <linux/gpio/driver.h>
 #include <linux/i2c.h>
 #include <linux/iopoll.h>
 #include <linux/module.h>
 #include <linux/of_graph.h>
+#include <linux/pinctrl/pinctrl.h>
+#include <linux/pinctrl/pinmux.h>
+#include <linux/pinctrl/pinconf.h>
+#include <linux/pinctrl/pinconf-generic.h>
 #include <linux/property.h>
 #include <linux/regmap.h>
 
@@ -36,6 +41,10 @@
 	MAX96724_REG3_CC_PORT_CFG(MAX96724_REG3_CC_PORT_SEL_PORT0)
 #define MAX96724_REG3_CC_PORT_CFG_PORT1 \
 	MAX96724_REG3_CC_PORT_CFG(MAX96724_REG3_CC_PORT_SEL_PORT1)
+
+#define MAX96724_REG5						0x5
+#define MAX96724_REG5_ERRB_EN				BIT(6)
+#define MAX96724_REG5_LOCK_EN				BIT(7)
 
 #define MAX96724_REG6						0x6
 #define MAX96724_REG6_LINK_EN				GENMASK(3, 0)
@@ -80,26 +89,52 @@
 #define MAX96724_VPRBS_PATGEN_CLK_SRC_150MHZ	0b0
 #define MAX96724_VPRBS_PATGEN_CLK_SRC_375MHZ	0b1
 
-/* GPIO_A: 0 <= gpio < 11 */
-#define MAX96724_GPIO_A_A_7					(0x0316)
-#define   GPIO_OUT_DIS						BIT(0)
-#define   GPIO_TX_EN_A						BIT(1)
-#define   GPIO_RX_EN_A						BIT(2)
-#define   GPIO_IN							BIT(3)
-#define   GPIO_OUT							BIT(4)
-#define   TX_COMP_EN_A						BIT(5)
-#define   RES_CFG							BIT(7)
-#define MAX96724_GPIO_A_B_7					(0x0317)
-/* GPIO_B: 0 <= gpio < 11 */
-#define MAX96724_GPIO_B_B_7					(0x034d)
-/* GPIO_C: 0 <= gpio < 11 */
-#define MAX96724_GPIO_C_B_7					(0x0384)
-/* GPIO_D: 0 <= gpio < 11 */
-#define MAX96724_GPIO_D_B_7					(0x03ba)
-#define   GPIO_TX_ID_MASK					GENMASK(4, 0)
-#define   GPIO_TX_ID_SHIFT					0
-#define   GPIO_TX_EN						BIT(5)
-#define   TX_COMP_EN						BIT(6)
+#define MAX96724_GPIO_A(x)					(0x300 + (x) * 3)
+#define MAX96724_GPIO_A_GPIO_OUT_DIS		BIT(0)
+#define MAX96724_GPIO_A_GPIO_TX_EN			BIT(1)
+#define MAX96724_GPIO_A_GPIO_RX_EN			BIT(2)
+#define MAX96724_GPIO_A_GPIO_IN				BIT(3)
+#define MAX96724_GPIO_A_GPIO_OUT			BIT(4)
+#define MAX96724_GPIO_A_TX_COMP_EN			BIT(5)
+#define MAX96724_GPIO_A_RES_CFG				BIT(7)
+
+#define MAX96724_GPIO_B(x)					(0x301 + (x) * 3)
+#define MAX96724_GPIO_B_GPIO_TX_ID			GENMASK(4, 0)
+#define MAX96724_GPIO_B_OUT_TYPE			BIT(5)
+#define MAX96724_GPIO_B_PULL_UPDN_SEL		GENMASK(7, 6)
+#define MAX96724_GPIO_B_PULL_UPDN_SEL_NONE	0b00
+#define MAX96724_GPIO_B_PULL_UPDN_SEL_PU	0b01
+#define MAX96724_GPIO_B_PULL_UPDN_SEL_PD	0b10
+
+#define MAX96724_GPIO_C(x)					(0x302 + (x) * 3)
+#define MAX96724_GPIO_C_GPIO_RX_ID			GENMASK(4, 0)
+
+#define MAX96724_GPIO_B_B(x)				(0x337 + (x) * 3)
+#define MAX96724_GPIO_B_GPIO_TX_ID_B		GENMASK(4, 0)
+#define MAX96724_GPIO_B_GPIO_TX_EN_B		BIT(5)
+#define MAX96724_GPIO_B_TX_COMP_EN_B		BIT(6)
+
+#define MAX96724_GPIO_C_B(x)				(0x338 + (x) * 3)
+#define MAX96724_GPIO_C_GPIO_RX_ID_B		GENMASK(4, 0)
+#define MAX96724_GPIO_C_GPIO_RX_EN_B		BIT(5)
+
+#define MAX96724_GPIO_B_C(x)				(0x36d + (x) * 3)
+#define MAX96724_GPIO_B_GPIO_TX_ID_C		GENMASK(4, 0)
+#define MAX96724_GPIO_B_GPIO_TX_EN_C		BIT(5)
+#define MAX96724_GPIO_B_TX_COMP_EN_C		BIT(6)
+
+#define MAX96724_GPIO_C_C(x)				(0x36e + (x) * 3)
+#define MAX96724_GPIO_C_GPIO_RX_ID_C		GENMASK(4, 0)
+#define MAX96724_GPIO_C_GPIO_RX_EN_C		BIT(5)
+
+#define MAX96724_GPIO_B_D(x)				(0x3a4 + (x) * 3)
+#define MAX96724_GPIO_B_GPIO_TX_ID_D		GENMASK(4, 0)
+#define MAX96724_GPIO_B_GPIO_TX_EN_D		BIT(5)
+#define MAX96724_GPIO_B_TX_COMP_EN_D		BIT(6)
+
+#define MAX96724_GPIO_C_D(x)				(0x3a5 + (x) * 3)
+#define MAX96724_GPIO_C_GPIO_RX_ID_D		GENMASK(4, 0)
+#define MAX96724_GPIO_C_GPIO_RX_EN_D		BIT(5)
 
 #define MAX96724_BACKTOP12					0x40b
 #define MAX96724_BACKTOP12_CSI_OUT_EN		BIT(1)
@@ -319,7 +354,13 @@
 #define MAX96724_DPLL_0(x)					(0x1c00 + (x) * 0x100)
 #define MAX96724_DPLL_0_CONFIG_SOFT_RST_N	BIT(0)
 
+#define MAX96724_NAME					"max96724"
+#define MAX96724_PINCTRL_NAME			MAX96724_NAME "-pinctrl"
+#define MAX96724_GPIOCHIP_NAME			MAX96724_NAME "-gpiochip"
+#define MAX96724_GPIO_NUM				9
 #define MAX96724_PHY1_ALT_CLOCK			5
+
+#define MAX96724_GPIO_ERRB			5
 
 static const struct regmap_config max96724_i2c_regmap = {
 	.reg_bits = 16,
@@ -329,14 +370,20 @@ static const struct regmap_config max96724_i2c_regmap = {
 
 struct max96724_priv {
 	struct max_des des;
+	struct pinctrl_desc pctldesc;
+	struct gpio_chip gc;
 	const struct max96724_chip_info *info;
 
 	struct device *dev;
 	struct i2c_client *client;
 	struct regmap *regmap;
+	struct pinctrl_dev *pctldev;
 
 	struct gpio_desc *gpiod_enable;
 	unsigned int cc_port_cfg;
+
+	unsigned int gpio_rx_links;
+	bool gpio_rx_links_valid;
 };
 
 struct max96724_chip_info {
@@ -417,50 +464,709 @@ static int __maybe_unused max96724_multi_reg_write(struct max96724_priv *priv, c
 	return regmap_multi_reg_write(priv->regmap, regs, num);
 }
 
-static int max96724_wait_for_device(struct max96724_priv *priv)
+#define MAX96724_PIN(n) PINCTRL_PIN(n, "mfp" __stringify(n))
+
+static const struct pinctrl_pin_desc max96724_pins[] = {
+	MAX96724_PIN(0),
+	MAX96724_PIN(1),
+	MAX96724_PIN(2),
+	MAX96724_PIN(3),
+	MAX96724_PIN(4),
+	MAX96724_PIN(5),
+	MAX96724_PIN(6),
+	MAX96724_PIN(7),
+	MAX96724_PIN(8),
+};
+
+#define MAX96724_GROUP_PINS(name, ...) \
+	static const unsigned int name##_pins[] = { __VA_ARGS__ }
+
+MAX96724_GROUP_PINS(mfp0, 0);
+MAX96724_GROUP_PINS(mfp1, 1);
+MAX96724_GROUP_PINS(mfp2, 2);
+MAX96724_GROUP_PINS(mfp3, 3);
+MAX96724_GROUP_PINS(mfp4, 4);
+MAX96724_GROUP_PINS(mfp5, 5);
+MAX96724_GROUP_PINS(mfp6, 6);
+MAX96724_GROUP_PINS(mfp7, 7);
+MAX96724_GROUP_PINS(mfp8, 8);
+
+#define MAX96724_GROUP(name) \
+	PINCTRL_PINGROUP(__stringify(name), name##_pins, \
+			 ARRAY_SIZE(name##_pins))
+
+static const struct pingroup max96724_ctrl_groups[] = {
+	MAX96724_GROUP(mfp0),
+	MAX96724_GROUP(mfp1),
+	MAX96724_GROUP(mfp2),
+	MAX96724_GROUP(mfp3),
+	MAX96724_GROUP(mfp4),
+	MAX96724_GROUP(mfp5),
+	MAX96724_GROUP(mfp6),
+	MAX96724_GROUP(mfp7),
+	MAX96724_GROUP(mfp8),
+};
+
+#define MAX96724_FUNC_GROUPS(name, ...) \
+	static const char *const name##_groups[] = { __VA_ARGS__ }
+
+MAX96724_FUNC_GROUPS(gpio, "mfp0", "mfp1", "mfp2", "mfp3", "mfp4", "mfp5",
+		     "mfp6", "mfp7", "mfp8");
+
+enum max96724_func {
+	max96724_func_gpio,
+};
+
+#define MAX96724_FUNC(name) \
+	[max96724_func_##name] = PINCTRL_PINFUNCTION( \
+		__stringify(name), name##_groups, ARRAY_SIZE(name##_groups))
+
+static const struct pinfunction max96724_functions[] = {
+	MAX96724_FUNC(gpio),
+};
+
+#define MAX96724_PINCTRL_X(x)			(PIN_CONFIG_END + (x))
+#define MAX96724_PINCTRL_PULL_STRENGTH_WEAK	MAX96724_PINCTRL_X(1)
+#define MAX96724_PINCTRL_JITTER_COMPENSATION_EN	MAX96724_PINCTRL_X(2)
+#define MAX96724_PINCTRL_GMSL_TX_EN_A	MAX96724_PINCTRL_X(3)
+#define MAX96724_PINCTRL_GMSL_RX_EN_A	MAX96724_PINCTRL_X(4)
+#define MAX96724_PINCTRL_GMSL_TX_ID_A	MAX96724_PINCTRL_X(5)
+#define MAX96724_PINCTRL_GMSL_RX_ID_A	MAX96724_PINCTRL_X(6)
+#define MAX96724_PINCTRL_GMSL_TX_EN_B	MAX96724_PINCTRL_X(7)
+#define MAX96724_PINCTRL_GMSL_RX_EN_B	MAX96724_PINCTRL_X(8)
+#define MAX96724_PINCTRL_GMSL_TX_ID_B	MAX96724_PINCTRL_X(9)
+#define MAX96724_PINCTRL_GMSL_RX_ID_B	MAX96724_PINCTRL_X(10)
+#define MAX96724_PINCTRL_GMSL_TX_EN_C	MAX96724_PINCTRL_X(11)
+#define MAX96724_PINCTRL_GMSL_RX_EN_C	MAX96724_PINCTRL_X(12)
+#define MAX96724_PINCTRL_GMSL_TX_ID_C	MAX96724_PINCTRL_X(13)
+#define MAX96724_PINCTRL_GMSL_RX_ID_C	MAX96724_PINCTRL_X(14)
+#define MAX96724_PINCTRL_GMSL_TX_EN_D	MAX96724_PINCTRL_X(15)
+#define MAX96724_PINCTRL_GMSL_RX_EN_D	MAX96724_PINCTRL_X(16)
+#define MAX96724_PINCTRL_GMSL_TX_ID_D	MAX96724_PINCTRL_X(17)
+#define MAX96724_PINCTRL_GMSL_RX_ID_D	MAX96724_PINCTRL_X(18)
+#define MAX96724_PINCTRL_INPUT_VALUE	MAX96724_PINCTRL_X(19)
+
+static const struct pinconf_generic_params max96724_cfg_params[] = {
+	{ "maxim,pull-strength-weak", MAX96724_PINCTRL_PULL_STRENGTH_WEAK, 0 },
+	{ "maxim,jitter-compensation", MAX96724_PINCTRL_JITTER_COMPENSATION_EN, 0 },
+	{ "maxim,gmsl-tx-a", MAX96724_PINCTRL_GMSL_TX_EN_A, 0 },
+	{ "maxim,gmsl-rx-a", MAX96724_PINCTRL_GMSL_RX_EN_A, 0 },
+	{ "maxim,gmsl-tx-id-a", MAX96724_PINCTRL_GMSL_TX_ID_A, 0 },
+	{ "maxim,gmsl-rx-id-a", MAX96724_PINCTRL_GMSL_RX_ID_A, 0 },
+	{ "maxim,gmsl-tx-b", MAX96724_PINCTRL_GMSL_TX_EN_B, 0 },
+	{ "maxim,gmsl-rx-b", MAX96724_PINCTRL_GMSL_RX_EN_B, 0 },
+	{ "maxim,gmsl-tx-id-b", MAX96724_PINCTRL_GMSL_TX_ID_B, 0 },
+	{ "maxim,gmsl-rx-id-b", MAX96724_PINCTRL_GMSL_RX_ID_B, 0 },
+	{ "maxim,gmsl-tx-c", MAX96724_PINCTRL_GMSL_TX_EN_C, 0 },
+	{ "maxim,gmsl-rx-c", MAX96724_PINCTRL_GMSL_RX_EN_C, 0 },
+	{ "maxim,gmsl-tx-id-c", MAX96724_PINCTRL_GMSL_TX_ID_C, 0 },
+	{ "maxim,gmsl-rx-id-c", MAX96724_PINCTRL_GMSL_RX_ID_C, 0 },
+	{ "maxim,gmsl-tx-d", MAX96724_PINCTRL_GMSL_TX_EN_D, 0 },
+	{ "maxim,gmsl-rx-d", MAX96724_PINCTRL_GMSL_RX_EN_D, 0 },
+	{ "maxim,gmsl-tx-id-d", MAX96724_PINCTRL_GMSL_TX_ID_D, 0 },
+	{ "maxim,gmsl-rx-id-d", MAX96724_PINCTRL_GMSL_RX_ID_D, 0 },
+};
+
+static int max96724_ctrl_get_groups_count(struct pinctrl_dev *pctldev)
 {
-	unsigned int val;
-	int ret, err;
-
-	dev_dbg(priv->dev, "%s()\n", __func__);
-
-	err = read_poll_timeout(max96724_reg_read, ret,
-				!ret && val,
-				100 * USEC_PER_MSEC,
-				1 * USEC_PER_SEC, false,
-				priv, MAX96724_REG0, &val);
-	if (err)
-		dev_err(priv->dev, "Timeout waiting for deserializer: %d\n", ret);
-
-	return err;
+	return ARRAY_SIZE(max96724_ctrl_groups);
 }
 
-static int max96724_reset(struct max96724_priv *priv)
+static const char *max96724_ctrl_get_group_name(struct pinctrl_dev *pctldev,
+						unsigned selector)
+{
+	return max96724_ctrl_groups[selector].name;
+}
+
+static int max96724_ctrl_get_group_pins(struct pinctrl_dev *pctldev,
+					unsigned selector,
+					const unsigned **pins,
+					unsigned *num_pins)
+{
+	*pins = (unsigned *)max96724_ctrl_groups[selector].pins;
+	*num_pins = max96724_ctrl_groups[selector].npins;
+
+	return 0;
+}
+
+static int max96724_get_pin_config_reg(unsigned int offset, u32 param,
+				       unsigned int *reg, unsigned int *mask,
+				       unsigned int *val)
+{
+	*reg = MAX96724_GPIO_A(offset);
+
+	switch (param) {
+	case PIN_CONFIG_OUTPUT_ENABLE:
+		if (offset > 4)
+			*reg += 1;
+		if (offset > 9)
+			*reg += 1;
+		*mask = MAX96724_GPIO_A_GPIO_OUT_DIS;
+		*val = 0b0;
+		return 0;
+	case PIN_CONFIG_INPUT_ENABLE:
+		if (offset > 4)
+			*reg += 1;
+		if (offset > 9)
+			*reg += 1;
+		*mask = MAX96724_GPIO_A_GPIO_OUT_DIS;
+		*val = 0b1;
+		return 0;
+	case MAX96724_PINCTRL_GMSL_TX_EN_A:
+		if (offset > 4)
+			*reg += 1;
+		if (offset > 9)
+			*reg += 1;
+		*mask = MAX96724_GPIO_A_GPIO_TX_EN;
+		*val = 0b1;
+		return 0;
+	case MAX96724_PINCTRL_GMSL_RX_EN_A:
+		if (offset > 4)
+			*reg += 1;
+		if (offset > 9)
+			*reg += 1;
+		*mask = MAX96724_GPIO_A_GPIO_RX_EN;
+		*val = 0b1;
+		return 0;
+	case MAX96724_PINCTRL_INPUT_VALUE:
+		if (offset > 4)
+			*reg += 1;
+		if (offset > 9)
+			*reg += 1;
+		*mask = MAX96724_GPIO_A_GPIO_IN;
+		*val = 0b1;
+		return 0;
+	case PIN_CONFIG_LEVEL:
+		if (offset > 4)
+			*reg += 1;
+		if (offset > 9)
+			*reg += 1;
+		*mask = MAX96724_GPIO_A_GPIO_OUT;
+		*val = 0b1;
+		return 0;
+	case MAX96724_PINCTRL_JITTER_COMPENSATION_EN:
+		if (offset > 4)
+			*reg += 1;
+		if (offset > 9)
+			*reg += 1;
+		*mask = MAX96724_GPIO_A_TX_COMP_EN;
+		*val = 0b1;
+		return 0;
+	case MAX96724_PINCTRL_PULL_STRENGTH_WEAK:
+		if (offset > 4)
+			*reg += 1;
+		if (offset > 9)
+			*reg += 1;
+		*mask = MAX96724_GPIO_A_RES_CFG;
+		*val = 0b0;
+		return 0;
+	case MAX96724_PINCTRL_GMSL_TX_ID_A:
+		if (offset > 4)
+			*reg += 1;
+		if (offset > 9)
+			*reg += 1;
+		*reg += 1;
+		*mask = MAX96724_GPIO_B_GPIO_TX_ID;
+		return 0;
+	case PIN_CONFIG_DRIVE_OPEN_DRAIN:
+		if (offset > 4)
+			*reg += 1;
+		if (offset > 9)
+			*reg += 1;
+		*reg += 1;
+		*mask = MAX96724_GPIO_B_OUT_TYPE;
+		*val = 0b0;
+		return 0;
+	case PIN_CONFIG_DRIVE_PUSH_PULL:
+		if (offset > 4)
+			*reg += 1;
+		if (offset > 9)
+			*reg += 1;
+		*reg += 1;
+		*mask = MAX96724_GPIO_B_OUT_TYPE;
+		*val = 0b1;
+		return 0;
+	case PIN_CONFIG_BIAS_DISABLE:
+		if (offset > 4)
+			*reg += 1;
+		if (offset > 9)
+			*reg += 1;
+		*reg += 1;
+		*mask = MAX96724_GPIO_B_PULL_UPDN_SEL;
+		*val = MAX96724_GPIO_B_PULL_UPDN_SEL_NONE;
+		return 0;
+	case PIN_CONFIG_BIAS_PULL_DOWN:
+		if (offset > 4)
+			*reg += 1;
+		if (offset > 9)
+			*reg += 1;
+		*reg += 1;
+		*mask = MAX96724_GPIO_B_PULL_UPDN_SEL;
+		*val = MAX96724_GPIO_B_PULL_UPDN_SEL_PD;
+		return 0;
+	case PIN_CONFIG_BIAS_PULL_UP:
+		if (offset > 4)
+			*reg += 1;
+		if (offset > 9)
+			*reg += 1;
+		*reg += 1;
+		*mask = MAX96724_GPIO_B_PULL_UPDN_SEL;
+		*val = MAX96724_GPIO_B_PULL_UPDN_SEL_PU;
+		return 0;
+	case MAX96724_PINCTRL_GMSL_RX_ID_A:
+		if (offset > 4)
+			*reg += 1;
+		if (offset > 9)
+			*reg += 1;
+		*reg += 2;
+		*mask = MAX96724_GPIO_C_GPIO_RX_ID;
+		return 0;
+	}
+
+	*reg = MAX96724_GPIO_B_B(offset);
+
+	switch (param) {
+	case MAX96724_PINCTRL_GMSL_TX_ID_B:
+		if (offset > 2)
+			*reg += 1;
+		if (offset > 7)
+			*reg += 1;
+		*mask = MAX96724_GPIO_B_GPIO_TX_ID_B;
+		return 0;
+	case MAX96724_PINCTRL_GMSL_TX_EN_B:
+		if (offset > 2)
+			*reg+=1;
+		if (offset > 7)
+			*reg+=1;
+		*mask = MAX96724_GPIO_B_GPIO_TX_EN_B;
+		*val = 0b1;
+		return 0;
+	case MAX96724_PINCTRL_GMSL_RX_ID_B:
+		if (offset > 2)
+			*reg+=1;
+		if (offset > 7)
+			*reg+=1;
+		*reg += 1;
+		*mask = MAX96724_GPIO_C_GPIO_RX_ID_B;
+		return 0;
+	case MAX96724_PINCTRL_GMSL_RX_EN_B:
+		if (offset > 2)
+			*reg+=1;
+		if (offset > 7)
+			*reg+=1;
+		*reg += 1;
+		*mask = MAX96724_GPIO_C_GPIO_RX_EN_B;
+		*val = 0b1;
+		return 0;
+	}
+
+	*reg = MAX96724_GPIO_B_C(offset);
+
+	switch (param) {
+	case MAX96724_PINCTRL_GMSL_TX_ID_C:
+		if (offset > 0)
+			*reg+=1;
+		if (offset > 5)
+			*reg+=1;
+		*mask = MAX96724_GPIO_B_GPIO_TX_ID_C;
+		return 0;
+	case MAX96724_PINCTRL_GMSL_TX_EN_C:
+		if (offset > 0)
+			*reg+=1;
+		if (offset > 5)
+			*reg+=1;
+		*mask = MAX96724_GPIO_B_GPIO_TX_EN_C;
+		*val = 0b1;
+		return 0;
+	case MAX96724_PINCTRL_GMSL_RX_ID_C:
+		if (offset > 0)
+			*reg+=1;
+		if (offset > 5)
+			*reg+=1;
+		*reg += 1;
+		*mask = MAX96724_GPIO_C_GPIO_RX_ID_C;
+		return 0;
+	case MAX96724_PINCTRL_GMSL_RX_EN_C:
+		if (offset > 0)
+			*reg+=1;
+		if (offset > 5)
+			*reg+=1;
+		*reg += 1;
+		*mask = MAX96724_GPIO_C_GPIO_RX_EN_C;
+		*val = 0b1;
+		return 0;
+	}
+
+	*reg = MAX96724_GPIO_B_D(offset);
+
+	switch (param) {
+	case MAX96724_PINCTRL_GMSL_TX_ID_D:
+		if (offset > 3)
+			*reg += 1;
+		if (offset > 8)
+			*reg += 1;
+		*mask = MAX96724_GPIO_B_GPIO_TX_ID_D;
+		return 0;
+	case MAX96724_PINCTRL_GMSL_TX_EN_D:
+		if (offset > 3)
+			*reg+=1;
+		if (offset > 8)
+			*reg += 1;
+		*mask = MAX96724_GPIO_B_GPIO_TX_EN_D;
+		*val = 0b1;
+		return 0;
+	case MAX96724_PINCTRL_GMSL_RX_ID_D:
+		if (offset > 3)
+			*reg+=1;
+		if (offset > 8)
+			*reg += 1;
+		*reg += 1;
+		*mask = MAX96724_GPIO_C_GPIO_RX_ID_D;
+		return 0;
+	case MAX96724_PINCTRL_GMSL_RX_EN_D:
+		if (offset > 3)
+			*reg+=1;
+		if (offset > 8)
+			*reg += 1;
+		*reg += 1;
+		*mask = MAX96724_GPIO_C_GPIO_RX_EN_D;
+		*val = 0b1;
+		return 0;
+	default:
+		return -ENOTSUPP;
+	}
+}
+
+static int max96724_conf_pin_config_get(struct pinctrl_dev *pctldev,
+					unsigned int offset,
+					unsigned long *config)
+{
+	struct max96724_priv *priv = pinctrl_dev_get_drvdata(pctldev);
+	u32 param = pinconf_to_config_param(*config);
+	unsigned int reg, mask, val, en_val;
+	int ret;
+
+	ret = max96724_get_pin_config_reg(offset, param, &reg, &mask, &en_val);
+	if (ret)
+		return ret;
+
+	switch (param) {
+	case PIN_CONFIG_DRIVE_OPEN_DRAIN:
+	case PIN_CONFIG_DRIVE_PUSH_PULL:
+	case PIN_CONFIG_BIAS_DISABLE:
+	case PIN_CONFIG_BIAS_PULL_DOWN:
+	case PIN_CONFIG_BIAS_PULL_UP:
+		ret = max96724_reg_read(priv, reg, &val);
+		if (ret)
+			return ret;
+
+		val = field_get(mask, val) == en_val;
+		if (!val)
+			return -EINVAL;
+
+		break;
+	case MAX96724_PINCTRL_JITTER_COMPENSATION_EN:
+	case MAX96724_PINCTRL_PULL_STRENGTH_WEAK:
+	case MAX96724_PINCTRL_GMSL_TX_EN_A:
+	case MAX96724_PINCTRL_GMSL_TX_EN_B:
+	case MAX96724_PINCTRL_GMSL_TX_EN_C:
+	case MAX96724_PINCTRL_GMSL_TX_EN_D:
+	case MAX96724_PINCTRL_GMSL_RX_EN_A:
+	case MAX96724_PINCTRL_GMSL_RX_EN_B:
+	case MAX96724_PINCTRL_GMSL_RX_EN_C:
+	case MAX96724_PINCTRL_GMSL_RX_EN_D:
+	case MAX96724_PINCTRL_INPUT_VALUE:
+	case PIN_CONFIG_OUTPUT_ENABLE:
+	case PIN_CONFIG_INPUT_ENABLE:
+	case PIN_CONFIG_LEVEL:
+		ret = max96724_reg_read(priv, reg, &val);
+		if (ret)
+			return ret;
+
+		val = field_get(mask, val) == en_val;
+		break;
+	case MAX96724_PINCTRL_GMSL_TX_ID_A:
+	case MAX96724_PINCTRL_GMSL_TX_ID_B:
+	case MAX96724_PINCTRL_GMSL_TX_ID_C:
+	case MAX96724_PINCTRL_GMSL_TX_ID_D:
+	case MAX96724_PINCTRL_GMSL_RX_ID_A:
+	case MAX96724_PINCTRL_GMSL_RX_ID_B:
+	case MAX96724_PINCTRL_GMSL_RX_ID_C:
+	case MAX96724_PINCTRL_GMSL_RX_ID_D:
+		ret = max96724_reg_read(priv, reg, &val);
+		if (ret)
+			return ret;
+
+		val = field_get(mask, val);
+		break;
+	default:
+		return -ENOTSUPP;
+	}
+
+	*config = pinconf_to_config_packed(param, val);
+
+	return 0;
+}
+
+static int max96724_errb_enable(struct max96724_priv *priv, bool enable)
 {
 	int ret;
 
-	dev_dbg(priv->dev, "%s()\n", __func__);
-
-	ret = max96724_wait_for_device(priv);
+	ret = max96724_update_bits(priv, MAX96724_REG5,
+				   MAX96724_REG5_ERRB_EN,
+				   field_prep(MAX96724_REG5_ERRB_EN, enable));
 	if (ret)
 		return ret;
 
-	ret = max96724_update_bits(priv, MAX96724_PWR1,
-				 MAX96724_PWR1_RESET_ALL,
-				 FIELD_PREP(MAX96724_PWR1_RESET_ALL, 1));
-	if (ret)
-		return ret;
+	dev_info(priv->dev, "ERRB output %s\n", enable ? "enabled" : "disabled");
 
-	fsleep(10000);
-
-	ret = max96724_wait_for_device(priv);
-	if (ret)
-		return ret;
-
-	return max96724_update_bits(priv, MAX96724_REG3,
-				  MAX96724_REG3_CC_PORT_SEL_MASK,
-				  priv->cc_port_cfg);
+	return 0;
 }
+
+static int max96724_gpio_rx_link(u32 param)
+{
+	switch (param) {
+	case MAX96724_PINCTRL_GMSL_RX_EN_A:
+		return 0;
+	case MAX96724_PINCTRL_GMSL_RX_EN_B:
+		return 1;
+	case MAX96724_PINCTRL_GMSL_RX_EN_C:
+		return 2;
+	case MAX96724_PINCTRL_GMSL_RX_EN_D:
+		return 3;
+	default:
+		return -1;
+	}
+}
+
+static int max96724_conf_pin_config_set_one(struct max96724_priv *priv,
+					    unsigned int offset,
+					    unsigned long config)
+{
+	u32 param = pinconf_to_config_param(config);
+	u32 arg = pinconf_to_config_argument(config);
+	unsigned int reg, mask, val;
+	int link = max96724_gpio_rx_link(param);
+	int ret;
+
+	/* Default pinctrl may be applied again after the driver's probe. */
+	if (link >= 0 && priv->gpio_rx_links_valid &&
+	    !(priv->gpio_rx_links & BIT(link)))
+		arg = 0;
+
+	ret = max96724_get_pin_config_reg(offset, param, &reg, &mask, &val);
+	if (ret)
+		return ret;
+
+	switch (param) {
+	case PIN_CONFIG_DRIVE_OPEN_DRAIN:
+	case PIN_CONFIG_DRIVE_PUSH_PULL:
+	case PIN_CONFIG_BIAS_DISABLE:
+	case PIN_CONFIG_BIAS_PULL_DOWN:
+	case PIN_CONFIG_BIAS_PULL_UP:
+		val = field_prep(mask, val);
+
+		ret = max96724_update_bits(priv, reg, mask, val);
+		break;
+	case MAX96724_PINCTRL_JITTER_COMPENSATION_EN:
+	case MAX96724_PINCTRL_PULL_STRENGTH_WEAK:
+	case MAX96724_PINCTRL_GMSL_TX_EN_A:
+	case MAX96724_PINCTRL_GMSL_TX_EN_B:
+	case MAX96724_PINCTRL_GMSL_TX_EN_C:
+	case MAX96724_PINCTRL_GMSL_TX_EN_D:
+	case MAX96724_PINCTRL_GMSL_RX_EN_A:
+	case MAX96724_PINCTRL_GMSL_RX_EN_B:
+	case MAX96724_PINCTRL_GMSL_RX_EN_C:
+	case MAX96724_PINCTRL_GMSL_RX_EN_D:
+	case PIN_CONFIG_OUTPUT_ENABLE:
+	case PIN_CONFIG_INPUT_ENABLE:
+	case PIN_CONFIG_LEVEL:
+		val = field_prep(mask, arg ? val : ~val);
+
+		ret = max96724_update_bits(priv, reg, mask, val);
+
+		if (offset == MAX96724_GPIO_ERRB) {
+			ret = max96724_errb_enable(priv, false);
+			if (ret)
+				return ret;
+		}
+		break;
+	case MAX96724_PINCTRL_GMSL_TX_ID_A:
+	case MAX96724_PINCTRL_GMSL_TX_ID_B:
+	case MAX96724_PINCTRL_GMSL_TX_ID_C:
+	case MAX96724_PINCTRL_GMSL_TX_ID_D:
+	case MAX96724_PINCTRL_GMSL_RX_ID_A:
+	case MAX96724_PINCTRL_GMSL_RX_ID_B:
+	case MAX96724_PINCTRL_GMSL_RX_ID_C:
+	case MAX96724_PINCTRL_GMSL_RX_ID_D:
+		val = field_prep(mask, arg);
+
+		ret = max96724_update_bits(priv, reg, mask, val);
+		break;
+	default:
+		return -ENOTSUPP;
+	}
+
+	if (param == PIN_CONFIG_LEVEL) {
+		config = pinconf_to_config_packed(PIN_CONFIG_OUTPUT_ENABLE, 1);
+		ret = max96724_conf_pin_config_set_one(priv, offset, config);
+		if (ret)
+			return ret;
+	}
+
+	/* Enable for all links if jitter compensation is enabled*/
+	if (param == MAX96724_PINCTRL_JITTER_COMPENSATION_EN) {
+		max96724_get_pin_config_reg(offset,
+					    MAX96724_PINCTRL_GMSL_TX_ID_B, &reg,
+					    &mask, &val);
+		max96724_update_bits(priv, reg, BIT(6), BIT(6));
+		max96724_get_pin_config_reg(offset,
+					    MAX96724_PINCTRL_GMSL_TX_ID_C, &reg,
+					    &mask, &val);
+		max96724_update_bits(priv, reg, BIT(6), BIT(6));
+		max96724_get_pin_config_reg(offset,
+					    MAX96724_PINCTRL_GMSL_TX_ID_D, &reg,
+					    &mask, &val);
+		max96724_update_bits(priv, reg, BIT(6), BIT(6));
+	}
+
+	return ret;
+}
+
+static int max96724_conf_pin_config_set(struct pinctrl_dev *pctldev,
+					unsigned int offset,
+					unsigned long *configs,
+					unsigned int num_configs)
+{
+	struct max96724_priv *priv = pinctrl_dev_get_drvdata(pctldev);
+	int ret;
+
+	while (num_configs--) {
+		unsigned long config = *configs;
+
+		ret = max96724_conf_pin_config_set_one(priv, offset, config);
+		if (ret)
+			return ret;
+
+		configs++;
+	}
+
+	return 0;
+}
+
+static int max96724_mux_get_functions_count(struct pinctrl_dev *pctldev)
+{
+	return ARRAY_SIZE(max96724_functions);
+}
+
+static const char *max96724_mux_get_function_name(struct pinctrl_dev *pctldev,
+						  unsigned selector)
+{
+	return max96724_functions[selector].name;
+}
+
+static int max96724_mux_get_groups(struct pinctrl_dev *pctldev,
+				   unsigned selector,
+				   const char *const **groups,
+				   unsigned *const num_groups)
+{
+	*groups = max96724_functions[selector].groups;
+	*num_groups = max96724_functions[selector].ngroups;
+
+	return 0;
+}
+
+static int max96724_mux_set(struct pinctrl_dev *pctldev, unsigned selector,
+			    unsigned group)
+{
+	return 0;
+}
+
+static int max96724_gpio_get_direction(struct gpio_chip *gc,
+				       unsigned int offset)
+{
+	unsigned long config =
+		pinconf_to_config_packed(PIN_CONFIG_OUTPUT_ENABLE, 0);
+	struct max96724_priv *priv = gpiochip_get_data(gc);
+	int ret;
+
+	ret = max96724_conf_pin_config_get(priv->pctldev, offset, &config);
+	if (ret)
+		return ret;
+
+	return pinconf_to_config_argument(config) ? GPIO_LINE_DIRECTION_OUT :
+						    GPIO_LINE_DIRECTION_IN;
+}
+
+static int max96724_gpio_direction_input(struct gpio_chip *gc,
+					 unsigned int offset)
+{
+	unsigned long config =
+		pinconf_to_config_packed(PIN_CONFIG_INPUT_ENABLE, 1);
+	struct max96724_priv *priv = gpiochip_get_data(gc);
+
+	return max96724_conf_pin_config_set_one(priv, offset, config);
+}
+
+static int max96724_gpio_direction_output(struct gpio_chip *gc,
+					  unsigned int offset, int value)
+{
+	unsigned long config =
+		pinconf_to_config_packed(PIN_CONFIG_LEVEL, value);
+	struct max96724_priv *priv = gpiochip_get_data(gc);
+
+	return max96724_conf_pin_config_set_one(priv, offset, config);
+}
+
+static int max96724_gpio_get(struct gpio_chip *gc, unsigned int offset)
+{
+	unsigned long config =
+		pinconf_to_config_packed(MAX96724_PINCTRL_INPUT_VALUE, 0);
+	struct max96724_priv *priv = gpiochip_get_data(gc);
+	int ret;
+
+	ret = max96724_conf_pin_config_get(priv->pctldev, offset, &config);
+	if (ret)
+		return ret;
+
+	return pinconf_to_config_argument(config);
+}
+
+static int max96724_gpio_set(struct gpio_chip *gc, unsigned int offset,
+			      int value)
+{
+	unsigned long config = pinconf_to_config_packed(PIN_CONFIG_LEVEL, value);
+	struct max96724_priv *priv = gpiochip_get_data(gc);
+
+	dev_dbg(priv->dev, "%s(): offset [%d] value [%d]\n",
+			__func__, offset, value);
+
+	return max96724_conf_pin_config_set_one(priv, offset, config);
+}
+
+static struct pinctrl_ops max96724_ctrl_ops = {
+	.get_groups_count = max96724_ctrl_get_groups_count,
+	.get_group_name = max96724_ctrl_get_group_name,
+	.get_group_pins = max96724_ctrl_get_group_pins,
+#if IS_BUILTIN(CONFIG_OF)
+	.dt_node_to_map = pinconf_generic_dt_node_to_map_pin,
+	.dt_free_map = pinconf_generic_dt_free_map,
+#endif
+};
+
+static const struct pinconf_ops max96724_conf_ops = {
+	.pin_config_get = max96724_conf_pin_config_get,
+	.pin_config_set = max96724_conf_pin_config_set,
+	.is_generic = true,
+};
+
+static const struct pinmux_ops max96724_mux_ops = {
+	.get_functions_count = max96724_mux_get_functions_count,
+	.get_function_name = max96724_mux_get_function_name,
+	.get_function_groups = max96724_mux_get_groups,
+	.set_mux = max96724_mux_set,
+	.strict = true,
+};
 
 static unsigned int max96724_phy_id(struct max_des *des, struct max_des_phy *phy)
 {
@@ -1417,6 +2123,96 @@ static const struct max96724_chip_info max96712_info = {
 	.num_pipes = 8,
 };
 
+static int max96724_gpiochip_probe(struct max96724_priv *priv)
+{
+	struct device *dev = priv->dev;
+	int ret;
+
+	priv->pctldesc = (struct pinctrl_desc) {
+		.owner = THIS_MODULE,
+		.name = MAX96724_PINCTRL_NAME,
+		.pins = max96724_pins,
+		.npins = ARRAY_SIZE(max96724_pins),
+		.pctlops = &max96724_ctrl_ops,
+		.confops = &max96724_conf_ops,
+		.pmxops = &max96724_mux_ops,
+		.custom_params = max96724_cfg_params,
+		.num_custom_params = ARRAY_SIZE(max96724_cfg_params),
+	};
+
+	ret = devm_pinctrl_register_and_init(dev, &priv->pctldesc, priv, &priv->pctldev);
+	if (ret)
+		return ret;
+
+	ret = pinctrl_enable(priv->pctldev);
+	if (ret)
+		return ret;
+
+	priv->gc = (struct gpio_chip) {
+		.owner = THIS_MODULE,
+		.label = MAX96724_GPIOCHIP_NAME,
+		.base = -1,
+		.ngpio = MAX96724_GPIO_NUM,
+		.parent = dev,
+		.can_sleep = true,
+		.request = gpiochip_generic_request,
+		.free = gpiochip_generic_free,
+		.set_config = gpiochip_generic_config,
+		.get_direction = max96724_gpio_get_direction,
+		.direction_input = max96724_gpio_direction_input,
+		.direction_output = max96724_gpio_direction_output,
+		.get = max96724_gpio_get,
+		.set = max96724_gpio_set,
+	};
+
+	return devm_gpiochip_add_data(dev, &priv->gc, priv);
+}
+
+static int max96724_wait_for_device(struct max96724_priv *priv)
+{
+	unsigned int val;
+	int ret, err;
+
+	dev_dbg(priv->dev, "%s()\n", __func__);
+
+	err = read_poll_timeout(max96724_reg_read, ret,
+				!ret && val,
+				100 * USEC_PER_MSEC,
+				1 * USEC_PER_SEC, false,
+				priv, MAX96724_REG0, &val);
+	if (err)
+		dev_err(priv->dev, "Timeout waiting for deserializer: %d\n", ret);
+
+	return err;
+}
+
+static int max96724_reset(struct max96724_priv *priv)
+{
+	int ret;
+
+	dev_dbg(priv->dev, "%s()\n", __func__);
+
+	ret = max96724_wait_for_device(priv);
+	if (ret)
+		return ret;
+
+	ret = max96724_update_bits(priv, MAX96724_PWR1,
+				 MAX96724_PWR1_RESET_ALL,
+				 FIELD_PREP(MAX96724_PWR1_RESET_ALL, 1));
+	if (ret)
+		return ret;
+
+	fsleep(10000);
+
+	ret = max96724_wait_for_device(priv);
+	if (ret)
+		return ret;
+
+	return max96724_update_bits(priv, MAX96724_REG3,
+				  MAX96724_REG3_CC_PORT_SEL_MASK,
+				  priv->cc_port_cfg);
+}
+
 static void max96724_power_off(void *data)
 {
 	struct max96724_priv *priv = data;
@@ -1514,6 +2310,10 @@ static int max96724_probe(struct i2c_client *client)
 	priv->des.ops = ops;
 
 	ret = max96724_reset(priv);
+	if (ret)
+		return ret;
+
+	ret = max96724_gpiochip_probe(priv);
 	if (ret)
 		return ret;
 
