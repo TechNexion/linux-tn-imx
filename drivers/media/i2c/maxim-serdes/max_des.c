@@ -3,6 +3,7 @@
  * Maxim GMSL2 Deserializer Driver
  *
  * Copyright (C) 2025 Analog Devices Inc.
+ * Copyright (C) 2025-2026 TechNexion Inc.
  */
 
 #include <linux/delay.h>
@@ -10,6 +11,7 @@
 #include <linux/i2c-mux.h>
 #include <linux/module.h>
 #include <linux/regulator/consumer.h>
+#include <linux/sched.h>
 #include <linux/units.h>
 
 #include <media/mipi-csi2.h>
@@ -134,8 +136,13 @@ static inline unsigned int max_des_phy_to_pad(struct max_des *des,
 
 static inline unsigned int max_des_num_pads(struct max_des *des)
 {
-	return des->info->num_links + des->info->num_phys +
-	       (des->ops->set_tpg ? 1 : 0);
+	return des->info->num_links + des->info->num_phys;
+	/*
+	 * TODO: once MEDIA_PAD_FL_INTERNAL is enabled in the uAPI we
+	 * can add the TPG pad:
+	 *	return des->info->num_links + des->info->num_phys +
+	 *		(des->ops->set_tpg ? 1 : 0);
+	 */
 }
 
 static struct max_des_phy *max_des_pad_to_phy(struct max_des *des, u32 pad)
@@ -1571,6 +1578,18 @@ static int max_des_init(struct max_des_priv *priv)
 			return ret;
 	}
 
+	if (des->ops->init_fsync) {
+		ret = des->ops->init_fsync(des, &des->fsync);
+		if (ret)
+			return ret;
+
+		dev_info(priv->dev, "%s mode",
+			des->fsync.internal_output ? "internal fsync with output" :
+			des->fsync.internal ? "internal fsync" :
+			des->fsync.external ? "external fsync" :
+			"non-fsync");
+	}
+
 	if (!des->ops->init_link)
 		return 0;
 
@@ -1690,6 +1709,7 @@ static void max_des_i2c_atr_deinit(struct max_des_priv *priv)
 	}
 
 	i2c_atr_delete(priv->atr);
+	priv->atr = NULL;
 }
 
 static int max_des_i2c_atr_init(struct max_des_priv *priv)
@@ -1776,8 +1796,14 @@ err_add_adapters:
 
 static void max_des_i2c_mux_deinit(struct max_des_priv *priv)
 {
-	i2c_mux_del_adapters(priv->mux);
+	struct max_des *des = priv->des;
+	unsigned int i;
+
 	bus_unregister_notifier(&i2c_bus_type, &priv->i2c_nb);
+	i2c_mux_del_adapters(priv->mux);
+
+	for (i = 0; i < des->info->num_links; i++)
+		des->links[i].adapter = NULL;
 }
 
 static int max_des_i2c_mux_bus_notifier_call(struct notifier_block *nb,
@@ -3282,26 +3308,33 @@ err_free_ctrl:
 	return ret;
 }
 
+static void max_des_put_source_ep_fwnodes(struct max_des_priv *priv)
+{
+	struct max_des *des = priv->des;
+	unsigned int i;
+
+	for (i = 0; i < des->info->num_links; i++) {
+		fwnode_handle_put(priv->sources[i].ep_fwnode);
+		priv->sources[i].ep_fwnode = NULL;
+	}
+}
+
 static void max_des_v4l2_unregister(struct max_des_priv *priv)
 {
 	struct v4l2_subdev *sd = &priv->sd;
-	struct max_des *des = priv->des;
-	unsigned int i;
 
 	v4l2_async_unregister_subdev(sd);
 	v4l2_subdev_cleanup(sd);
 	max_des_v4l2_notifier_unregister(priv);
 	media_entity_cleanup(&sd->entity);
 	v4l2_ctrl_handler_free(&priv->ctrl_handler);
-
-	for (i = 0; i < des->info->num_links; i++)
-		fwnode_handle_put(priv->sources[i].ep_fwnode);
 }
 
 static int max_des_update_pocs(struct max_des_priv *priv, bool enable)
 {
 	struct max_des *des = priv->des;
 	unsigned int i;
+	int err = 0;
 	int ret;
 
 	for (i = 0; i < des->info->num_links; i++) {
@@ -3322,13 +3355,15 @@ static int max_des_update_pocs(struct max_des_priv *priv, bool enable)
 			dev_err(priv->dev,
 				"Failed to set POC supply to %u: %u\n",
 				enable, ret);
-			if (!enable)
-				return ret;
+			if (!enable) {
+				err = err ?: ret;
+				continue;
+			}
 			goto err_rollback;
 		}
 	}
 
-	return 0;
+	return err;
 
 err_rollback:
 	while (i--) {
@@ -3390,6 +3425,7 @@ static int max_des_parse_sink_dt_endpoint(struct max_des_priv *priv,
 
 err_put_source_ep_fwnode:
 	fwnode_handle_put(source->ep_fwnode);
+	source->ep_fwnode = NULL;
 
 	return ret;
 }
@@ -3424,7 +3460,7 @@ static int max_des_parse_src_dt_endpoint(struct max_des_priv *priv,
 	    bus_type != V4L2_MBUS_CSI2_CPHY) {
 		v4l2_fwnode_endpoint_free(&v4l2_ep);
 		dev_err(priv->dev, "Unsupported bus-type %u on port %u\n",
-			pad, bus_type);
+			bus_type, pad);
 		return -EINVAL;
 	}
 
@@ -3432,21 +3468,27 @@ static int max_des_parse_src_dt_endpoint(struct max_des_priv *priv,
 		link_frequency = MAX_DES_LINK_FREQUENCY_DEFAULT;
 	else if (v4l2_ep.nr_of_link_frequencies == 1)
 		link_frequency = v4l2_ep.link_frequencies[0];
-	else
+	else {
+		dev_err(priv->dev, "Invalid link frequencies %u on port %u\n",
+			v4l2_ep.nr_of_link_frequencies, pad);
 		ret = -EINVAL;
+		}
 
 	v4l2_fwnode_endpoint_free(&v4l2_ep);
 
 	if (ret) {
-		dev_err(priv->dev, "Invalid link frequencies %u on port %u\n",
-			v4l2_ep.nr_of_link_frequencies, pad);
-		return -EINVAL;
+		return ret;
 	}
 
 	if (link_frequency < MAX_DES_LINK_FREQUENCY_MIN ||
 	    link_frequency > MAX_DES_LINK_FREQUENCY_MAX) {
 		dev_err(priv->dev, "Invalid link frequency %llu on port %u\n",
 			link_frequency, pad);
+		return -EINVAL;
+	}
+
+	if (!mipi->num_data_lanes) {
+		dev_err(priv->dev, "No data lanes on port %u\n", pad);
 		return -EINVAL;
 	}
 
@@ -3596,11 +3638,17 @@ static int max_des_parse_dt(struct max_des_priv *priv)
 	if (ret)
 		return ret;
 
-	/* Find an unsed PHY to send unampped data to. */
+	/*
+	 * Find an unused PHY to send unmapped data to.
+	 *
+	 * Skip PHYs that have no hardware data lanes of their own: those are
+	 * absorbed into another PHY by the selected configuration, so sending
+	 * unmapped data to them would corrupt the PHY they are merged with.
+	 */
 	for (i = 0; i < des->info->num_phys; i++) {
 		phy = &des->phys[i];
 
-		if (!phy->enabled) {
+		if (!phy->enabled && max_des_phy_hw_data_lanes(des, phy)) {
 			priv->unused_phy = phy;
 			break;
 		}
@@ -3720,13 +3768,13 @@ int max_des_probe(struct i2c_client *client, struct max_des *des)
 
 	if (des->ops->set_link_version && !des->ops->select_links) {
 		dev_err(dev,
-			"Cannot implement .select_link_version() without .select_links()\n");
+			"Cannot implement .set_link_version() without .select_links()\n");
 		return -EINVAL;
 	}
 
-	if (hweight_long(des->info->versions) >= 1 &&
+	if (hweight_long(des->info->versions) > 1 &&
 	    !des->ops->set_link_version) {
-		dev_err(dev, "Multiple version without .select_link_version()\n");
+		dev_err(dev, "Multiple version without .set_link_version()\n");
 		return -EINVAL;
 	}
 
@@ -3745,15 +3793,15 @@ int max_des_probe(struct i2c_client *client, struct max_des *des)
 
 	ret = max_des_parse_dt(priv);
 	if (ret)
-		return ret;
+		goto err_put_source_ep_fwnodes;
 
 	ret = max_des_init(priv);
 	if (ret)
-		return ret;
+		goto err_put_source_ep_fwnodes;
 
 	ret = max_des_update_pocs(priv, true);
 	if (ret)
-		return ret;
+		goto err_put_source_ep_fwnodes;
 
 	ret = max_des_i2c_adapter_init(priv);
 	if (ret)
@@ -3771,6 +3819,9 @@ err_i2c_adapter_deinit:
 err_disable_pocs:
 	max_des_update_pocs(priv, false);
 
+err_put_source_ep_fwnodes:
+	max_des_put_source_ep_fwnodes(priv);
+
 	return ret;
 }
 EXPORT_SYMBOL_NS_GPL(max_des_probe, "MAX_SERDES");
@@ -3784,6 +3835,8 @@ int max_des_remove(struct max_des *des)
 	max_des_i2c_adapter_deinit(priv);
 
 	max_des_update_pocs(priv, false);
+
+	max_des_put_source_ep_fwnodes(priv);
 
 	return 0;
 }

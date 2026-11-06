@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0
 /*
  * Copyright (C) 2025 Analog Devices Inc.
+ * Copyright (C) 2025-2026 TechNexion Inc.
  */
 
 #include <linux/export.h>
@@ -411,4 +412,5 @@ int max_serdes_validate_tpg_routing(struct v4l2_subdev_krouting *routing)
 
 MODULE_DESCRIPTION("Maxim GMSL2 Serializer/Deserializer Driver");
 MODULE_AUTHOR("Cosmin Tanislav <cosmin.tanislav@analog.com>");
+MODULE_AUTHOR("TechNexion Inc.");
 MODULE_LICENSE("GPL");
