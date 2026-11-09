@@ -54,6 +54,7 @@ static bool max96751_writable_register(struct device *dev,
 static bool max96751_volatile_reg(struct device *dev, unsigned int reg)
 {
 	switch (reg) {
+	case MAX96751_TCTRL_CTRL0:
 	case MAX96751_TCTRL_CTRL3:
 	case MAX96751_TCTRL_INTR3:
 	case MAX96751_TCTRL_INTR5:
@@ -316,6 +317,42 @@ static int max96751_set_gpios(struct max96751 *max96751)
 	return 0;
 }
 
+static int max96751_recover_link_rate(void *data, unsigned int rate)
+{
+	struct max96751 *max96751 = data;
+	unsigned int val;
+	int ret;
+
+	if ((rate != 3 && rate != 6) || max96751->gmsl_links_used != 1 ||
+	    max96751->gmsl2_dual_link)
+		return -EINVAL;
+
+	ret = regmap_update_bits(max96751->regmap, MAX96751_DEV_CH_CTRL,
+				 TX_RATE_MASK, (rate / 3) << TX_RATE_SHIFT);
+	if (ret)
+		return ret;
+
+	/* RESET_ONESHOT requires a locked link; RESET_LINK also works unlocked. */
+	ret = regmap_update_bits(max96751->regmap, MAX96751_TCTRL_CTRL0,
+				 RESET_LINK, RESET_LINK);
+	if (ret)
+		return ret;
+	ret = regmap_update_bits(max96751->regmap, MAX96751_TCTRL_CTRL0,
+				 RESET_LINK, 0);
+	if (ret)
+		return ret;
+
+	ret = regmap_read_poll_timeout(max96751->regmap, MAX96751_TCTRL_CTRL3, val,
+				       val & LOCKED, 500, 1000000);
+	if (ret)
+		dev_err(max96751->dev, "GMSL link failed to lock at %u Gbps: %d\n",
+			rate, ret);
+	else
+		dev_info(max96751->dev, "GMSL link recovered at %u Gbps\n", rate);
+
+	return ret;
+}
+
 static void max96751_finish_link_setup(void *data)
 {
 	struct max96751 *max96751 = data;
@@ -469,8 +506,14 @@ int max96751_dev_init(struct max96751 *max96751, ulong expected_dev_id)
 	if (ret)
 		return ret;
 
-	maxim_serdes_chain_register_local(dev, max96751->gmsl_links_used,
-					  max96751_finish_link_setup, max96751);
+	ret = maxim_serdes_chain_register_local(dev, max96751->gmsl_links_used,
+						max96751_finish_link_setup, max96751);
+	if (ret)
+		return ret;
+	ret = maxim_serdes_chain_register_rate_handler(dev, max96751_recover_link_rate,
+						       max96751);
+	if (ret)
+		return ret;
 
 	devm_mfd_add_devices(max96751->dev, PLATFORM_DEVID_AUTO, max96751_mfd_cells,
 			     ARRAY_SIZE(max96751_mfd_cells),
