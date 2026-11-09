@@ -26,6 +26,8 @@ struct maxim_serdes_chain {
 
 	struct device_node *local_dev_node;
 	struct maxim_serdes_late_setup local_late_setup;
+	int (*local_set_rate)(void *data, unsigned int rate);
+	void *local_set_rate_data;
 
 	int remotes_no;
 	struct maxim_serdes_late_setup remote_late_setup[];
@@ -128,6 +130,41 @@ int maxim_serdes_chain_register_local(struct device *dev, int remote_links_used,
 	return 0;
 }
 EXPORT_SYMBOL(maxim_serdes_chain_register_local);
+
+int maxim_serdes_chain_register_rate_handler(struct device *dev,
+					    int (*cb)(void *, unsigned int), void *data)
+{
+	struct maxim_serdes_chain *chain = maxim_serdes_get_chain(dev->of_node);
+
+	if (!chain)
+		return -ENODEV;
+
+	chain->local_set_rate = cb;
+	chain->local_set_rate_data = data;
+	return 0;
+}
+EXPORT_SYMBOL_GPL(maxim_serdes_chain_register_rate_handler);
+
+int maxim_serdes_chain_set_local_rate(struct device *dev, unsigned int rate)
+{
+	struct maxim_serdes_chain *chain = NULL;
+	struct device_node *dn = of_node_get(dev->of_node);
+
+	while (dn) {
+		chain = maxim_serdes_get_chain(dn);
+		if (chain) {
+			of_node_put(dn);
+			break;
+		}
+		dn = of_get_next_parent(dn);
+	}
+
+	if (!chain || !chain->local_set_rate)
+		return -EOPNOTSUPP;
+
+	return chain->local_set_rate(chain->local_set_rate_data, rate);
+}
+EXPORT_SYMBOL_GPL(maxim_serdes_chain_set_local_rate);
 
 MODULE_DESCRIPTION("Maxim SerDes glue layer");
 MODULE_AUTHOR("Laurentiu Palcu <laurentiu.palcu@oss.nxp.com>");

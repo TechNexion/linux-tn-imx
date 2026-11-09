@@ -10,5 +10,8 @@ int maxim_serdes_chain_register_remote(struct device *dev, int link, void (*cb)(
 				       void *data);
 int maxim_serdes_chain_register_local(struct device *dev, int remote_links_used,
 				      void (*cb)(void *), void *data);
+int maxim_serdes_chain_register_rate_handler(struct device *dev,
+					    int (*cb)(void *, unsigned int), void *data);
+int maxim_serdes_chain_set_local_rate(struct device *dev, unsigned int rate);
 
 #endif
