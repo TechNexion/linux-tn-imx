@@ -1,0 +1,110 @@
+# SPDX-License-Identifier: (GPL-2.0 OR BSD-2-Clause)
+%YAML 1.2
+---
+$id: http://devicetree.org/schemas/mfd/technexion,tn-panel-mcu.yaml#
+$schema: http://devicetree.org/meta-schemas/core.yaml#
+
+title: TechNexion panel MCU GPIO, interrupt and PWM controller
+
+maintainers:
+  - Ray Chang <ray.chang@technexion.com>
+
+description: |
+  I2C interface to the TechNexion panel MCU firmware. GPIO offsets 0 and 1
+  provide touchscreen reset and interrupt, offset 2 enables the backlight,
+  and offset 3 is shared with PWM channel 0. The GPIO numbering spans 0..3.
+  GPIO interrupts use the firmware event FIFO.
+  PWM on/off counters use one microsecond units and normal polarity.
+
+properties:
+  compatible:
+    const: technexion,tn-panel-mcu
+
+  reg:
+    maxItems: 1
+
+  interrupts:
+    maxItems: 1
+
+  nmi-gpios:
+    description: |
+      Active-low MCU non-maskable interrupt input. Specify GPIO_ACTIVE_LOW;
+      the driver initially holds this input deasserted (high), before reset.
+      With reset-gpios present, the bsl_mode sysfs attribute can assert it
+      during reset to request the MCXC144 ROM bootloader.
+    maxItems: 1
+
+  reset-gpios:
+    maxItems: 1
+
+  tn,reset-pre-assert-us:
+    description: Time to hold reset deasserted before asserting it, in microseconds.
+    $ref: /schemas/types.yaml#/definitions/uint32
+    default: 0
+
+  tn,reset-post-assert-us:
+    description: Time to wait after deasserting reset before I2C access, in microseconds.
+    $ref: /schemas/types.yaml#/definitions/uint32
+    default: 10000
+
+  tn,reset-assert-us:
+    description: Duration of the reset assertion, in microseconds.
+    $ref: /schemas/types.yaml#/definitions/uint32
+    minimum: 1
+    default: 30
+
+  gpio-controller: true
+
+  '#gpio-cells':
+    const: 2
+
+  gpio-line-names:
+    maxItems: 4
+
+  '#pwm-cells':
+    const: 3
+
+  interrupt-controller: true
+
+  '#interrupt-cells':
+    const: 2
+
+dependencies:
+  interrupt-controller:
+    - interrupts
+    - '#interrupt-cells'
+    - gpio-controller
+  gpio-controller:
+    - '#gpio-cells'
+
+required:
+  - compatible
+  - reg
+
+additionalProperties: false
+
+examples:
+  - |
+    #include <dt-bindings/gpio/gpio.h>
+    #include <dt-bindings/interrupt-controller/irq.h>
+    i2c {
+        #address-cells = <1>;
+        #size-cells = <0>;
+
+        io-expander@34 {
+            compatible = "technexion,tn-panel-mcu";
+            reg = <0x34>;
+            interrupt-parent = <&gpio2>;
+            interrupts = <6 IRQ_TYPE_LEVEL_LOW>;
+            interrupt-controller;
+            #interrupt-cells = <2>;
+            gpio-controller;
+            #gpio-cells = <2>;
+            #pwm-cells = <3>;
+            nmi-gpios = <&gpio4 16 GPIO_ACTIVE_LOW>;
+            reset-gpios = <&gpio4 15 GPIO_ACTIVE_LOW>;
+            tn,reset-pre-assert-us = <100000>;
+            tn,reset-assert-us = <200>;
+            tn,reset-post-assert-us = <10000>;
+        };
+    };

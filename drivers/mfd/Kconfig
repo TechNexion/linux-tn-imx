@@ -20,6 +20,14 @@ config MFD_CS5535
 	  This is the core driver for CS5535/CS5536 MFD functions.  This is
 	  necessary for using the board's GPIO and MFGPT functionality.
 
+config MFD_TN_PANEL_MCU
+	tristate "TechNexion panel MCU core support"
+	select MFD_CORE
+	select REGMAP_I2C
+	depends on I2C && OF
+	help
+	  Enable the core driver for the TechNexion panel MCU.
+
 config MFD_ADP5585
 	tristate "Analog Devices ADP5585 keypad decoder and I/O expander driver"
 	select MFD_CORE

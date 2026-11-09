@@ -1291,6 +1291,13 @@ config GPIO_ADP5520
 	  This option enables support for on-chip GPIO found
 	  on Analog Devices ADP5520 PMICs.
 
+config GPIO_TN_PANEL_MCU
+	tristate "TechNexion panel MCU GPIO and interrupt support"
+	depends on MFD_TN_PANEL_MCU
+	select GPIOLIB_IRQCHIP
+	help
+	  Enable the GPIO and interrupt driver for the TechNexion panel MCU.
+
 config GPIO_ADP5585
 	tristate "GPIO Support for ADP5585"
 	depends on MFD_ADP5585
