@@ -319,29 +319,48 @@ static int max96751_set_gpios(struct max96751 *max96751)
 static void max96751_finish_link_setup(void *data)
 {
 	struct max96751 *max96751 = data;
+	unsigned int link_cfg, reg_val;
+	int ret;
 
 	if (max96751->gmsl_links_types[GMSL_LINK_A] == LINK_TYPE_GMSL2 ||
-	    max96751->gmsl_links_types[GMSL_LINK_B] == LINK_TYPE_GMSL2)
-		regmap_update_bits(max96751->regmap, MAX96751_DEV_CH_CTRL, TX_RATE_MASK,
-				   max96751->gmsl2_link_speed << TX_RATE_SHIFT);
+	    max96751->gmsl_links_types[GMSL_LINK_B] == LINK_TYPE_GMSL2) {
+		ret = regmap_update_bits(max96751->regmap, MAX96751_DEV_CH_CTRL, TX_RATE_MASK,
+					 max96751->gmsl2_link_speed << TX_RATE_SHIFT);
+		if (ret) {
+			dev_err(max96751->dev, "Failed to set GMSL link speed: %d\n", ret);
+			return;
+		}
+	}
 
 	if (max96751->gmsl_links_used == 1) {
 		if (max96751->gmsl_links_types[GMSL_LINK_A] >= LINK_TYPE_GMSL1)
-			regmap_update_bits(max96751->regmap, MAX96751_TCTRL_CTRL0,
-					   LINK_CFG_MASK | AUTO_LINK | RESET_ONESHOT,
-					   LINK_CFG_GMSL_A | RESET_ONESHOT);
+			link_cfg = LINK_CFG_GMSL_A;
 		else
-			regmap_update_bits(max96751->regmap, MAX96751_TCTRL_CTRL0,
-					   LINK_CFG_MASK | AUTO_LINK | RESET_ONESHOT,
-					   LINK_CFG_GMSL_B | RESET_ONESHOT);
+			link_cfg = LINK_CFG_GMSL_B;
 	} else if (max96751->gmsl_links_used == 2)
-		regmap_update_bits(max96751->regmap, MAX96751_TCTRL_CTRL0,
-				   LINK_CFG_MASK | AUTO_LINK | RESET_ONESHOT,
-				   LINK_CFG_SPLITTER | RESET_ONESHOT);
+		link_cfg = LINK_CFG_SPLITTER;
 	else if (max96751->gmsl2_dual_link)
-		regmap_update_bits(max96751->regmap, MAX96751_TCTRL_CTRL0,
-				   LINK_CFG_MASK | AUTO_LINK | RESET_ONESHOT,
-				   LINK_CFG_DUAL_LINK | RESET_ONESHOT);
+		link_cfg = LINK_CFG_DUAL_LINK;
+	else {
+		dev_err(max96751->dev, "No GMSL link configured\n");
+		return;
+	}
+
+	/* RESET_ONESHOT is a command, so force a write even if the cache matches. */
+	ret = regmap_write_bits(max96751->regmap, MAX96751_TCTRL_CTRL0,
+				LINK_CFG_MASK | AUTO_LINK | RESET_ONESHOT,
+				link_cfg | RESET_ONESHOT);
+	if (ret) {
+		dev_err(max96751->dev, "Failed to reset GMSL link: %d\n", ret);
+		return;
+	}
+
+	ret = regmap_read_poll_timeout(max96751->regmap, MAX96751_TCTRL_CTRL3, reg_val,
+				       reg_val & LOCKED, 500, 1000000);
+	if (ret) {
+		dev_err(max96751->dev, "GMSL link did not lock after reset: %d\n", ret);
+		return;
+	}
 
 	max96751->link_setup_finished = true;
 }
