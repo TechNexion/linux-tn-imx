@@ -360,6 +360,18 @@ int max96752_dev_init(struct max96752 *max96752)
 	if (ret)
 		return ret;
 
+	/* MAX96752 datasheet: keep both error channels powered at 6 Gbps. */
+	if (max96752->gmsl2_link_speed == GMSL2_SPEED_6G) {
+		ret = regmap_update_bits(max96752->regmap, MAX96752_RLMS_49(0),
+					 ERRCHPWRUP, ERRCHPWRUP);
+		if (ret)
+			return dev_err_probe(dev, ret, "Failed to configure error channel A\n");
+		ret = regmap_update_bits(max96752->regmap, MAX96752_RLMS_49(1),
+					 ERRCHPWRUP, ERRCHPWRUP);
+		if (ret)
+			return dev_err_probe(dev, ret, "Failed to configure error channel B\n");
+	}
+
 	ret = max96752_set_link_params(max96752);
 	if (ret)
 		return ret;

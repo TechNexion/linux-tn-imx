@@ -5,8 +5,10 @@
  * Copyright 2023 NXP
  */
 
+#include <linux/delay.h>
 #include <linux/i2c.h>
 #include <linux/i2c-mux.h>
+#include <linux/iopoll.h>
 #include <linux/module.h>
 #include <linux/of.h>
 #include <linux/regmap.h>
@@ -20,6 +22,45 @@ struct max96752_i2c {
 	struct i2c_client *client;
 	struct i2c_mux_core *gate;
 };
+
+static int max96752_i2c_reset(struct max96752 *max96752, unsigned int expected_id)
+{
+	struct device *dev = max96752->dev;
+	unsigned int id = 0;
+	u32 reset_rate;
+	int ret, read_ret;
+
+	ret = of_property_read_u32(dev->of_node, "maxim,reset-link-speed", &reset_rate);
+	if (ret || (reset_rate != 3 && reset_rate != 6))
+		return dev_err_probe(dev, -EINVAL, "Missing or invalid reset link speed\n");
+
+	/* Reset before changing the I2C address or registering any child devices. */
+	ret = regmap_write_bits(max96752->regmap, MAX96752_TCTRL_CTRL0,
+				RESET_ALL, RESET_ALL);
+	if (ret)
+		return dev_err_probe(dev, ret, "Failed to reset MAX96752\n");
+
+	/* Do not restore cached values from before the chip reset. */
+	ret = regcache_drop_region(max96752->regmap, 0, max96752_regmap_cfg.max_register);
+	if (ret)
+		return dev_err_probe(dev, ret, "Failed to discard reset register cache\n");
+
+	/* The remote control channel is unavailable until the link is back up. */
+	msleep(100);
+	ret = maxim_serdes_chain_set_local_rate(dev, reset_rate);
+	if (ret)
+		return dev_err_probe(dev, ret, "Failed to recover serializer link\n");
+
+	ret = read_poll_timeout(regmap_read_bypassed, read_ret,
+				!read_ret && id == expected_id, 20000, 2000000,
+				false, max96752->regmap, MAX96752_DEV_ID, &id);
+	if (ret)
+		return dev_err_probe(dev, ret,
+				     "MAX96752 inaccessible after reset (check link rate and address)\n");
+
+	dev_info(dev, "MAX96752 reset complete and control channel restored\n");
+	return 0;
+}
 
 static int max96752_i2c_change_addr(struct i2c_client *i2c)
 {
@@ -161,6 +202,12 @@ static int max96752_i2c_probe(struct i2c_client *i2c)
 	ret = max96752_dev_check(&max96752_i2c->mfd, expected_dev_id);
 	if (ret)
 		return ret;
+
+	if (of_property_read_bool(i2c->dev.of_node, "maxim,reset-on-probe")) {
+		ret = max96752_i2c_reset(&max96752_i2c->mfd, expected_dev_id);
+		if (ret)
+			return ret;
+	}
 
 	max96752_i2c->mfd.link_id = max96752_i2c_get_link_no(i2c);
 	if (max96752_i2c->mfd.link_id < 0)
