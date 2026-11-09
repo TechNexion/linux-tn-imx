@@ -74,7 +74,7 @@
 		#gpio-cells = <2>;
 		gpio-ranges = <&des_1 0 0 8>;
 
-		enable-gpios = <&tca9555_c21 12 GPIO_ACTIVE_HIGH>;
+		enable-gpios = <&tca9555_c21 13 GPIO_ACTIVE_HIGH>;
 
 		fsync-mode = "internal";
 		fsync-freq = <30>;
