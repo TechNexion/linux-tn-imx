@@ -49,6 +49,20 @@ properties:
       video streams.
     type: boolean
 
+  maxim,reset-on-probe:
+    description: |
+      Reset the deserializer before configuring it. The remote control channel
+      must be available before the reset and recover with the pin-selected link
+      rate and I2C address afterwards.
+    type: boolean
+
+  maxim,reset-link-speed:
+    description: |
+      Link speed in Gbps selected by the deserializer's CXTP hardware strap
+      after reset. The serializer uses this speed to recover the control link.
+    $ref: /schemas/types.yaml#/definitions/uint32
+    enum: [3, 6]
+
   gpio-config:
     description: |
       The MAX96752 can replicate the transitions on a local GPIO input pin to a remote GPIO output
@@ -121,6 +135,9 @@ properties:
     type: object
     $ref: /schemas/display/bridge/maxim,max96752-lvds-bridge.yaml
     unevaluatedProperties: false
+
+dependencies:
+  maxim,reset-on-probe: [maxim,reset-link-speed]
 
 required:
   - compatible
