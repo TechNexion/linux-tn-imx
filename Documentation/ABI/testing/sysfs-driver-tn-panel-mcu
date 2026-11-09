@@ -1,0 +1,31 @@
+What:           /sys/bus/i2c/devices/<bus>-<address>/bsl_mode
+Date:           November 2026
+Contact:        Ray Chang <ray.chang@technexion.com>
+Description:
+                Read/write boolean, writable by root. Present only when both
+                nmi-gpios and reset-gpios are supplied. Both GPIOs must describe
+                the hardware active-low polarity.
+
+                Write 1 to request the MCXC144 ROM bootloader: disable the host
+                IRQ, put the application regmap in cache-only mode, assert
+                reset, assert NMI, then release reset. NMI remains asserted.
+                Write 0 to deassert NMI under reset and restart the application,
+                restore cached registers, and enable the host IRQ. Reset uses
+                tn,reset-assert-us (at least 1 us); the delay after reset uses
+                tn,reset-post-assert-us (at least 10000 us).
+
+                Reads report the requested bootloader/quiesced state, not a
+                verified ROM response. If application register restoration
+                fails, the write returns an error and state remains 1; write
+                0 again to retry. Writing 0 in application state is a no-op.
+                Writing 1 always repeats the bootloader entry reset sequence,
+                even if state is already 1. Do not write 1 during flashing.
+                Changes during system suspend return EBUSY.
+
+                Firmware FOPT.BOOTPIN_OPT must enable the boot pin, and its
+                boot configuration must allow application boot on exit. This
+                attribute does not change flash configuration or transfer
+                firmware. Use the appropriate ROM protocol separately.
+                During BSL, cached GPIO/PWM writes are deferred until exit;
+                volatile application register reads fail. Stop panel users
+                before flashing. Do not unbind the driver during flashing.
