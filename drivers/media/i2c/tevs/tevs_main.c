@@ -1,3 +1,10 @@
+// SPDX-License-Identifier: GPL-2.0
+/*
+ * TechNexion TEVS and TEVM camera driver
+ *
+ * Copyright (C) 2024-2026 TechNexion Inc.
+ */
+
 #include <linux/clk.h>
 #include <linux/delay.h>
 #include <linux/gpio/consumer.h>
@@ -19,88 +26,88 @@
 #include "tevs_tbls.h"
 
 /* Define host command register of TEVS information page */
-#define HOST_COMMAND_TEVS_INFO_VERSION 							CCI_REG32(0x3000)
-#define HOST_COMMAND_TEVS_INFO_VERSION_MSB 						CCI_REG16(0x3000)
-#define HOST_COMMAND_TEVS_INFO_VERSION_LSB 						CCI_REG16(0x3002)
-#define HOST_COMMAND_TEVS_BOOT_STATE 							CCI_REG16(0x3004)
-#define HOST_COMMAND_TEVS_SENSOR_CHIP_ID                        CCI_REG16(0x3008)
-#define HOST_COMMAND_TEVS_MODEL_NUMBER_0                        CCI_REG16(0x3020)
-#define HOST_COMMAND_TEVS_MODEL_NUMBER_1                        CCI_REG16(0x3022)
-#define HOST_COMMAND_TEVS_MODEL_NUMBER_2                        CCI_REG16(0x3024)
+#define HOST_COMMAND_TEVS_INFO_VERSION							CCI_REG32(0x3000)
+#define HOST_COMMAND_TEVS_INFO_VERSION_MSB						CCI_REG16(0x3000)
+#define HOST_COMMAND_TEVS_INFO_VERSION_LSB						CCI_REG16(0x3002)
+#define HOST_COMMAND_TEVS_BOOT_STATE							CCI_REG16(0x3004)
+#define HOST_COMMAND_TEVS_SENSOR_CHIP_ID						CCI_REG16(0x3008)
+#define HOST_COMMAND_TEVS_MODEL_NUMBER_0						CCI_REG16(0x3020)
+#define HOST_COMMAND_TEVS_MODEL_NUMBER_1						CCI_REG16(0x3022)
+#define HOST_COMMAND_TEVS_MODEL_NUMBER_2						CCI_REG16(0x3024)
 
 /* Define host command register of ISP control page */
-#define HOST_COMMAND_ISP_CTRL_PREVIEW_WIDTH 					CCI_REG16(0x3100)
-#define HOST_COMMAND_ISP_CTRL_PREVIEW_HEIGHT 					CCI_REG16(0x3102)
-#define HOST_COMMAND_ISP_CTRL_PREVIEW_FORMAT 					CCI_REG16(0x3104)
-#define HOST_COMMAND_ISP_CTRL_PREVIEW_SENSOR_MODE 				CCI_REG16(0x3106)
-#define HOST_COMMAND_ISP_CTRL_PREVIEW_THROUGHPUT 				CCI_REG16(0x3108)
-#define HOST_COMMAND_ISP_CTRL_PREVIEW_MAX_FPS 					CCI_REG16(0x310A)
-#define HOST_COMMAND_ISP_CTRL_PREVIEW_EXP_TIME_UPPER	 		CCI_REG32(0x310C)
-#define HOST_COMMAND_ISP_CTRL_PREVIEW_EXP_TIME_UPPER_MSB 		CCI_REG16(0x310C)
-#define HOST_COMMAND_ISP_CTRL_PREVIEW_EXP_TIME_UPPER_LSB 		CCI_REG16(0x310E)
-#define HOST_COMMAND_ISP_CTRL_PREVIEW_EXP_TIME_MAX	 			CCI_REG32(0x3110)
-#define HOST_COMMAND_ISP_CTRL_PREVIEW_EXP_TIME_MAX_MSB 			CCI_REG16(0x3110)
-#define HOST_COMMAND_ISP_CTRL_PREVIEW_EXP_TIME_MAX_LSB 			CCI_REG16(0x3112)
-#define HOST_COMMAND_ISP_CTRL_PREVIEW_HINF_CTRL 				CCI_REG16(0x3114)
-#define HOST_COMMAND_ISP_CTRL_AE_MODE 							CCI_REG16(0x3116)
-#define HOST_COMMAND_ISP_CTRL_EXP_TIME	 						CCI_REG32(0x3118)
-#define HOST_COMMAND_ISP_CTRL_EXP_TIME_MSB 						CCI_REG16(0x3118)
-#define HOST_COMMAND_ISP_CTRL_EXP_TIME_LSB 						CCI_REG16(0x311A)
-#define HOST_COMMAND_ISP_CTRL_EXP_TIME_MAX	 					CCI_REG32(0x311C)
-#define HOST_COMMAND_ISP_CTRL_EXP_TIME_MAX_MSB 					CCI_REG16(0x311C)
-#define HOST_COMMAND_ISP_CTRL_EXP_TIME_MAX_LSB 					CCI_REG16(0x311E)
-#define HOST_COMMAND_ISP_CTRL_EXP_TIME_MIN	 					CCI_REG32(0x3120)
-#define HOST_COMMAND_ISP_CTRL_EXP_TIME_MIN_MSB 					CCI_REG16(0x3120)
-#define HOST_COMMAND_ISP_CTRL_EXP_TIME_MIN_LSB 					CCI_REG16(0x3122)
-#define HOST_COMMAND_ISP_CTRL_EXP_GAIN						 	CCI_REG16(0x3124)
-#define HOST_COMMAND_ISP_CTRL_EXP_GAIN_MAX 						CCI_REG16(0x3126)
-#define HOST_COMMAND_ISP_CTRL_EXP_GAIN_MIN 						CCI_REG16(0x3128)
-#define HOST_COMMAND_ISP_CTRL_CURRENT_EXP_TIME	 				CCI_REG32(0x312A)
-#define HOST_COMMAND_ISP_CTRL_CURRENT_EXP_TIME_MSB 				CCI_REG16(0x312A)
-#define HOST_COMMAND_ISP_CTRL_CURRENT_EXP_TIME_LSB 				CCI_REG16(0x312C)
-#define HOST_COMMAND_ISP_CTRL_CURRENT_EXP_GAIN 					CCI_REG16(0x312E)
-#define HOST_COMMAND_ISP_CTRL_BACKLIGHT_COMPENSATION 			CCI_REG16(0x3130)
-#define HOST_COMMAND_ISP_CTRL_BACKLIGHT_COMPENSATION_MAX 		CCI_REG16(0x3132)
-#define HOST_COMMAND_ISP_CTRL_BACKLIGHT_COMPENSATION_MIN 		CCI_REG16(0x3134)
-#define HOST_COMMAND_ISP_CTRL_AWB_MODE 							CCI_REG16(0x3136)
-#define HOST_COMMAND_ISP_CTRL_AWB_TEMP 							CCI_REG16(0x3138)
-#define HOST_COMMAND_ISP_CTRL_AWB_TEMP_MAX 						CCI_REG16(0x313A)
-#define HOST_COMMAND_ISP_CTRL_AWB_TEMP_MIN 						CCI_REG16(0x313C)
-#define HOST_COMMAND_ISP_CTRL_BRIGHTNESS 						CCI_REG16(0x313E)
-#define HOST_COMMAND_ISP_CTRL_BRIGHTNESS_MAX 					CCI_REG16(0x3140)
-#define HOST_COMMAND_ISP_CTRL_BRIGHTNESS_MIN 					CCI_REG16(0x3142)
-#define HOST_COMMAND_ISP_CTRL_CONTRAST 							CCI_REG16(0x3144)
-#define HOST_COMMAND_ISP_CTRL_CONTRAST_MAX 						CCI_REG16(0x3146)
-#define HOST_COMMAND_ISP_CTRL_CONTRAST_MIN 						CCI_REG16(0x3148)
-#define HOST_COMMAND_ISP_CTRL_SATURATION 						CCI_REG16(0x314A)
-#define HOST_COMMAND_ISP_CTRL_SATURATION_MAX 					CCI_REG16(0x314C)
-#define HOST_COMMAND_ISP_CTRL_SATURATION_MIN 					CCI_REG16(0x314E)
-#define HOST_COMMAND_ISP_CTRL_GAMMA 							CCI_REG16(0x3150)
-#define HOST_COMMAND_ISP_CTRL_GAMMA_MAX 						CCI_REG16(0x3152)
-#define HOST_COMMAND_ISP_CTRL_GAMMA_MIN 						CCI_REG16(0x3154)
-#define HOST_COMMAND_ISP_CTRL_DENOISE 							CCI_REG16(0x3156)
-#define HOST_COMMAND_ISP_CTRL_DENOISE_MAX 						CCI_REG16(0x3158)
-#define HOST_COMMAND_ISP_CTRL_DENOISE_MIN 						CCI_REG16(0x315A)
-#define HOST_COMMAND_ISP_CTRL_SHARPEN 							CCI_REG16(0x315C)
-#define HOST_COMMAND_ISP_CTRL_SHARPEN_MAX 						CCI_REG16(0x315E)
-#define HOST_COMMAND_ISP_CTRL_SHARPEN_MIN 						CCI_REG16(0x3160)
-#define HOST_COMMAND_ISP_CTRL_FLIP 								CCI_REG16(0x3162)
-#define HOST_COMMAND_ISP_CTRL_EFFECT 							CCI_REG16(0x3164)
-#define HOST_COMMAND_ISP_CTRL_ZOOM_TYPE 						CCI_REG16(0x3166)
-#define HOST_COMMAND_ISP_CTRL_ZOOM_TIMES 						CCI_REG16(0x3168)
-#define HOST_COMMAND_ISP_CTRL_ZOOM_TIMES_MAX 					CCI_REG16(0x316A)
-#define HOST_COMMAND_ISP_CTRL_ZOOM_TIMES_MIN 					CCI_REG16(0x316C)
-#define HOST_COMMAND_ISP_CTRL_CT_X 								CCI_REG16(0x316E)
-#define HOST_COMMAND_ISP_CTRL_CT_Y 								CCI_REG16(0x3170)
-#define HOST_COMMAND_ISP_CTRL_CT_MAX 							CCI_REG16(0x3172)
-#define HOST_COMMAND_ISP_CTRL_CT_MIN 							CCI_REG16(0x3174)
-#define HOST_COMMAND_ISP_CTRL_SYSTEM_START 						CCI_REG16(0x3176)
-#define HOST_COMMAND_ISP_CTRL_ISP_RESET 						CCI_REG16(0x3178)
-#define HOST_COMMAND_ISP_CTRL_TRIGGER_MODE 						CCI_REG16(0x317A)
-#define HOST_COMMAND_ISP_CTRL_FLICK_CTRL					 	CCI_REG16(0x317C)
-#define HOST_COMMAND_ISP_CTRL_MIPI_FREQ 						CCI_REG16(0x317E)
+#define HOST_COMMAND_ISP_CTRL_PREVIEW_WIDTH						CCI_REG16(0x3100)
+#define HOST_COMMAND_ISP_CTRL_PREVIEW_HEIGHT					CCI_REG16(0x3102)
+#define HOST_COMMAND_ISP_CTRL_PREVIEW_FORMAT					CCI_REG16(0x3104)
+#define HOST_COMMAND_ISP_CTRL_PREVIEW_SENSOR_MODE				CCI_REG16(0x3106)
+#define HOST_COMMAND_ISP_CTRL_PREVIEW_THROUGHPUT				CCI_REG16(0x3108)
+#define HOST_COMMAND_ISP_CTRL_PREVIEW_MAX_FPS					CCI_REG16(0x310A)
+#define HOST_COMMAND_ISP_CTRL_PREVIEW_EXP_TIME_UPPER			CCI_REG32(0x310C)
+#define HOST_COMMAND_ISP_CTRL_PREVIEW_EXP_TIME_UPPER_MSB		CCI_REG16(0x310C)
+#define HOST_COMMAND_ISP_CTRL_PREVIEW_EXP_TIME_UPPER_LSB		CCI_REG16(0x310E)
+#define HOST_COMMAND_ISP_CTRL_PREVIEW_EXP_TIME_MAX				CCI_REG32(0x3110)
+#define HOST_COMMAND_ISP_CTRL_PREVIEW_EXP_TIME_MAX_MSB			CCI_REG16(0x3110)
+#define HOST_COMMAND_ISP_CTRL_PREVIEW_EXP_TIME_MAX_LSB			CCI_REG16(0x3112)
+#define HOST_COMMAND_ISP_CTRL_PREVIEW_HINF_CTRL					CCI_REG16(0x3114)
+#define HOST_COMMAND_ISP_CTRL_AE_MODE							CCI_REG16(0x3116)
+#define HOST_COMMAND_ISP_CTRL_EXP_TIME							CCI_REG32(0x3118)
+#define HOST_COMMAND_ISP_CTRL_EXP_TIME_MSB						CCI_REG16(0x3118)
+#define HOST_COMMAND_ISP_CTRL_EXP_TIME_LSB						CCI_REG16(0x311A)
+#define HOST_COMMAND_ISP_CTRL_EXP_TIME_MAX						CCI_REG32(0x311C)
+#define HOST_COMMAND_ISP_CTRL_EXP_TIME_MAX_MSB					CCI_REG16(0x311C)
+#define HOST_COMMAND_ISP_CTRL_EXP_TIME_MAX_LSB					CCI_REG16(0x311E)
+#define HOST_COMMAND_ISP_CTRL_EXP_TIME_MIN						CCI_REG32(0x3120)
+#define HOST_COMMAND_ISP_CTRL_EXP_TIME_MIN_MSB					CCI_REG16(0x3120)
+#define HOST_COMMAND_ISP_CTRL_EXP_TIME_MIN_LSB					CCI_REG16(0x3122)
+#define HOST_COMMAND_ISP_CTRL_EXP_GAIN							CCI_REG16(0x3124)
+#define HOST_COMMAND_ISP_CTRL_EXP_GAIN_MAX						CCI_REG16(0x3126)
+#define HOST_COMMAND_ISP_CTRL_EXP_GAIN_MIN						CCI_REG16(0x3128)
+#define HOST_COMMAND_ISP_CTRL_CURRENT_EXP_TIME					CCI_REG32(0x312A)
+#define HOST_COMMAND_ISP_CTRL_CURRENT_EXP_TIME_MSB				CCI_REG16(0x312A)
+#define HOST_COMMAND_ISP_CTRL_CURRENT_EXP_TIME_LSB				CCI_REG16(0x312C)
+#define HOST_COMMAND_ISP_CTRL_CURRENT_EXP_GAIN					CCI_REG16(0x312E)
+#define HOST_COMMAND_ISP_CTRL_BACKLIGHT_COMPENSATION			CCI_REG16(0x3130)
+#define HOST_COMMAND_ISP_CTRL_BACKLIGHT_COMPENSATION_MAX		CCI_REG16(0x3132)
+#define HOST_COMMAND_ISP_CTRL_BACKLIGHT_COMPENSATION_MIN		CCI_REG16(0x3134)
+#define HOST_COMMAND_ISP_CTRL_AWB_MODE							CCI_REG16(0x3136)
+#define HOST_COMMAND_ISP_CTRL_AWB_TEMP							CCI_REG16(0x3138)
+#define HOST_COMMAND_ISP_CTRL_AWB_TEMP_MAX						CCI_REG16(0x313A)
+#define HOST_COMMAND_ISP_CTRL_AWB_TEMP_MIN						CCI_REG16(0x313C)
+#define HOST_COMMAND_ISP_CTRL_BRIGHTNESS						CCI_REG16(0x313E)
+#define HOST_COMMAND_ISP_CTRL_BRIGHTNESS_MAX					CCI_REG16(0x3140)
+#define HOST_COMMAND_ISP_CTRL_BRIGHTNESS_MIN					CCI_REG16(0x3142)
+#define HOST_COMMAND_ISP_CTRL_CONTRAST							CCI_REG16(0x3144)
+#define HOST_COMMAND_ISP_CTRL_CONTRAST_MAX						CCI_REG16(0x3146)
+#define HOST_COMMAND_ISP_CTRL_CONTRAST_MIN						CCI_REG16(0x3148)
+#define HOST_COMMAND_ISP_CTRL_SATURATION						CCI_REG16(0x314A)
+#define HOST_COMMAND_ISP_CTRL_SATURATION_MAX					CCI_REG16(0x314C)
+#define HOST_COMMAND_ISP_CTRL_SATURATION_MIN					CCI_REG16(0x314E)
+#define HOST_COMMAND_ISP_CTRL_GAMMA								CCI_REG16(0x3150)
+#define HOST_COMMAND_ISP_CTRL_GAMMA_MAX							CCI_REG16(0x3152)
+#define HOST_COMMAND_ISP_CTRL_GAMMA_MIN							CCI_REG16(0x3154)
+#define HOST_COMMAND_ISP_CTRL_DENOISE							CCI_REG16(0x3156)
+#define HOST_COMMAND_ISP_CTRL_DENOISE_MAX						CCI_REG16(0x3158)
+#define HOST_COMMAND_ISP_CTRL_DENOISE_MIN						CCI_REG16(0x315A)
+#define HOST_COMMAND_ISP_CTRL_SHARPEN							CCI_REG16(0x315C)
+#define HOST_COMMAND_ISP_CTRL_SHARPEN_MAX						CCI_REG16(0x315E)
+#define HOST_COMMAND_ISP_CTRL_SHARPEN_MIN						CCI_REG16(0x3160)
+#define HOST_COMMAND_ISP_CTRL_FLIP								CCI_REG16(0x3162)
+#define HOST_COMMAND_ISP_CTRL_EFFECT							CCI_REG16(0x3164)
+#define HOST_COMMAND_ISP_CTRL_ZOOM_TYPE							CCI_REG16(0x3166)
+#define HOST_COMMAND_ISP_CTRL_ZOOM_TIMES						CCI_REG16(0x3168)
+#define HOST_COMMAND_ISP_CTRL_ZOOM_TIMES_MAX					CCI_REG16(0x316A)
+#define HOST_COMMAND_ISP_CTRL_ZOOM_TIMES_MIN					CCI_REG16(0x316C)
+#define HOST_COMMAND_ISP_CTRL_CT_X								CCI_REG16(0x316E)
+#define HOST_COMMAND_ISP_CTRL_CT_Y								CCI_REG16(0x3170)
+#define HOST_COMMAND_ISP_CTRL_CT_MAX							CCI_REG16(0x3172)
+#define HOST_COMMAND_ISP_CTRL_CT_MIN							CCI_REG16(0x3174)
+#define HOST_COMMAND_ISP_CTRL_SYSTEM_START						CCI_REG16(0x3176)
+#define HOST_COMMAND_ISP_CTRL_ISP_RESET							CCI_REG16(0x3178)
+#define HOST_COMMAND_ISP_CTRL_TRIGGER_MODE						CCI_REG16(0x317A)
+#define HOST_COMMAND_ISP_CTRL_FLICK_CTRL						CCI_REG16(0x317C)
+#define HOST_COMMAND_ISP_CTRL_MIPI_FREQ							CCI_REG16(0x317E)
 #define HOST_COMMAND_ISP_CTRL_JPEG_QUAL							CCI_REG16(0x3180)
-#define HOST_COMMAND_ISP_CTRL_PREVIEW_MIPI_CTRL 				CCI_REG16(0x3182)
+#define HOST_COMMAND_ISP_CTRL_PREVIEW_MIPI_CTRL					CCI_REG16(0x3182)
 
 /* Define host command register of ISP bootdata page */
 #define HOST_COMMAND_ISP_BOOTDATA_1								CCI_REG16(0x4000)
@@ -171,46 +178,46 @@
 #define HOST_COMMAND_ISP_CTRL_I2C_ADDR							CCI_REG16(0xF000)
 #define HOST_COMMAND_ISP_CTRL_I2C_DATA							CCI_REG16(0xF002)
 
-#define TEVS_BRIGHTNESS 						HOST_COMMAND_ISP_CTRL_BRIGHTNESS
-#define TEVS_BRIGHTNESS_MAX 					HOST_COMMAND_ISP_CTRL_BRIGHTNESS_MAX
-#define TEVS_BRIGHTNESS_MIN 					HOST_COMMAND_ISP_CTRL_BRIGHTNESS_MIN
-#define TEVS_BRIGHTNESS_MASK 					(0xFFFF)
-#define TEVS_CONTRAST 							HOST_COMMAND_ISP_CTRL_CONTRAST
-#define TEVS_CONTRAST_MAX 						HOST_COMMAND_ISP_CTRL_CONTRAST_MAX
-#define TEVS_CONTRAST_MIN 						HOST_COMMAND_ISP_CTRL_CONTRAST_MIN
-#define TEVS_CONTRAST_MASK 						(0xFFFF)
-#define TEVS_SATURATION 						HOST_COMMAND_ISP_CTRL_SATURATION
-#define TEVS_SATURATION_MAX 					HOST_COMMAND_ISP_CTRL_SATURATION_MAX
-#define TEVS_SATURATION_MIN 					HOST_COMMAND_ISP_CTRL_SATURATION_MIN
-#define TEVS_SATURATION_MASK 					(0xFFFF)
-#define TEVS_AWB_CTRL_MODE 						HOST_COMMAND_ISP_CTRL_AWB_MODE
-#define TEVS_AWB_CTRL_MODE_MASK 				(0x00FF)
-#define TEVS_AWB_CTRL_MODE_MANUAL_TEMP 			(7U << 0)
-#define TEVS_AWB_CTRL_MODE_AUTO 				(15U << 0)
-#define TEVS_AWB_CTRL_MODE_MANUAL_TEMP_IDX 		(0U << 0)
-#define TEVS_AWB_CTRL_MODE_AUTO_IDX 			(1U << 0)
-#define TEVS_GAMMA 								HOST_COMMAND_ISP_CTRL_GAMMA
-#define TEVS_GAMMA_MAX 							HOST_COMMAND_ISP_CTRL_GAMMA_MAX
-#define TEVS_GAMMA_MIN 							HOST_COMMAND_ISP_CTRL_GAMMA_MIN
-#define TEVS_GAMMA_MASK 						(0xFFFF)
+#define TEVS_BRIGHTNESS							HOST_COMMAND_ISP_CTRL_BRIGHTNESS
+#define TEVS_BRIGHTNESS_MAX						HOST_COMMAND_ISP_CTRL_BRIGHTNESS_MAX
+#define TEVS_BRIGHTNESS_MIN						HOST_COMMAND_ISP_CTRL_BRIGHTNESS_MIN
+#define TEVS_BRIGHTNESS_MASK					0xFFFFU
+#define TEVS_CONTRAST							HOST_COMMAND_ISP_CTRL_CONTRAST
+#define TEVS_CONTRAST_MAX						HOST_COMMAND_ISP_CTRL_CONTRAST_MAX
+#define TEVS_CONTRAST_MIN						HOST_COMMAND_ISP_CTRL_CONTRAST_MIN
+#define TEVS_CONTRAST_MASK						0xFFFFU
+#define TEVS_SATURATION							HOST_COMMAND_ISP_CTRL_SATURATION
+#define TEVS_SATURATION_MAX						HOST_COMMAND_ISP_CTRL_SATURATION_MAX
+#define TEVS_SATURATION_MIN						HOST_COMMAND_ISP_CTRL_SATURATION_MIN
+#define TEVS_SATURATION_MASK					0xFFFFU
+#define TEVS_AWB_CTRL_MODE						HOST_COMMAND_ISP_CTRL_AWB_MODE
+#define TEVS_AWB_CTRL_MODE_MASK					0x00FFU
+#define TEVS_AWB_CTRL_MODE_MANUAL_TEMP			(7U << 0)
+#define TEVS_AWB_CTRL_MODE_AUTO					(15U << 0)
+#define TEVS_AWB_CTRL_MODE_MANUAL_TEMP_IDX		(0U << 0)
+#define TEVS_AWB_CTRL_MODE_AUTO_IDX				(1U << 0)
+#define TEVS_GAMMA								HOST_COMMAND_ISP_CTRL_GAMMA
+#define TEVS_GAMMA_MAX							HOST_COMMAND_ISP_CTRL_GAMMA_MAX
+#define TEVS_GAMMA_MIN							HOST_COMMAND_ISP_CTRL_GAMMA_MIN
+#define TEVS_GAMMA_MASK							0xFFFFU
 #define TEVS_AE_AUTO_EXP_TIME_UPPER				HOST_COMMAND_ISP_CTRL_PREVIEW_EXP_TIME_UPPER
 #define TEVS_AE_AUTO_EXP_TIME_MAX				HOST_COMMAND_ISP_CTRL_PREVIEW_EXP_TIME_MAX
-#define TEVS_AE_AUTO_EXP_TIME_MASK				(0xFFFFFFFF)
-#define TEVS_AE_MANUAL_EXP_TIME 				HOST_COMMAND_ISP_CTRL_EXP_TIME
-#define TEVS_AE_MANUAL_EXP_TIME_MAX 			HOST_COMMAND_ISP_CTRL_EXP_TIME_MAX
-#define TEVS_AE_MANUAL_EXP_TIME_MIN 			HOST_COMMAND_ISP_CTRL_EXP_TIME_MIN
-#define TEVS_AE_MANUAL_EXP_TIME_MASK 			(0xFFFFFFFF)
-#define TEVS_AE_MANUAL_GAIN 					HOST_COMMAND_ISP_CTRL_EXP_GAIN
-#define TEVS_AE_MANUAL_GAIN_MAX 				HOST_COMMAND_ISP_CTRL_EXP_GAIN_MAX
-#define TEVS_AE_MANUAL_GAIN_MIN 				HOST_COMMAND_ISP_CTRL_EXP_GAIN_MIN
-#define TEVS_AE_MANUAL_GAIN_MASK 				(0x00FF)
-#define TEVS_ORIENTATION 						HOST_COMMAND_ISP_CTRL_FLIP
-#define TEVS_ORIENTATION_HFLIP_BIT 				(0U)
-#define TEVS_ORIENTATION_HFLIP 					BIT(TEVS_ORIENTATION_HFLIP_BIT)
-#define TEVS_ORIENTATION_VFLIP_BIT 				(1U)
-#define TEVS_ORIENTATION_VFLIP 					BIT(TEVS_ORIENTATION_VFLIP_BIT)
-#define TEVS_FLICK_CTRL    						HOST_COMMAND_ISP_CTRL_FLICK_CTRL
-#define TEVS_FLICK_CTRL_MASK					(0xFFFF) // TEVS_REG_16BIT(0x5440)
+#define TEVS_AE_AUTO_EXP_TIME_MASK				0xFFFFFFFFU
+#define TEVS_AE_MANUAL_EXP_TIME					HOST_COMMAND_ISP_CTRL_EXP_TIME
+#define TEVS_AE_MANUAL_EXP_TIME_MAX				HOST_COMMAND_ISP_CTRL_EXP_TIME_MAX
+#define TEVS_AE_MANUAL_EXP_TIME_MIN				HOST_COMMAND_ISP_CTRL_EXP_TIME_MIN
+#define TEVS_AE_MANUAL_EXP_TIME_MASK			0xFFFFFFFFU
+#define TEVS_AE_MANUAL_GAIN						HOST_COMMAND_ISP_CTRL_EXP_GAIN
+#define TEVS_AE_MANUAL_GAIN_MAX					HOST_COMMAND_ISP_CTRL_EXP_GAIN_MAX
+#define TEVS_AE_MANUAL_GAIN_MIN					HOST_COMMAND_ISP_CTRL_EXP_GAIN_MIN
+#define TEVS_AE_MANUAL_GAIN_MASK				0x00FFU
+#define TEVS_ORIENTATION						HOST_COMMAND_ISP_CTRL_FLIP
+#define TEVS_ORIENTATION_HFLIP_BIT				0U
+#define TEVS_ORIENTATION_HFLIP					BIT(TEVS_ORIENTATION_HFLIP_BIT)
+#define TEVS_ORIENTATION_VFLIP_BIT				1U
+#define TEVS_ORIENTATION_VFLIP					BIT(TEVS_ORIENTATION_VFLIP_BIT)
+#define TEVS_FLICK_CTRL							HOST_COMMAND_ISP_CTRL_FLICK_CTRL
+#define TEVS_FLICK_CTRL_MASK					0xFFFFU // TEVS_REG_16BIT(0x5440)
 #define TEVS_FLICK_CTRL_FREQ(n)					((n) << 8)
 #define TEVS_FLICK_CTRL_ETC_IHDR_UP				BIT(6)
 #define TEVS_FLICK_CTRL_ETC_DIS					BIT(5)
@@ -221,61 +228,61 @@
 #define TEVS_FLICK_CTRL_MODE_DISABLED			(0U << 0)
 #define TEVS_FLICK_CTRL_MODE_MANUAL				(1U << 0)
 #define TEVS_FLICK_CTRL_MODE_AUTO				(2U << 0)
-#define TEVS_FLICK_CTRL_FREQ_MASK			    (0xFF00)
+#define TEVS_FLICK_CTRL_FREQ_MASK				0xFF00U
 #define TEVS_FLICK_CTRL_MODE_50HZ				(TEVS_FLICK_CTRL_FREQ(50) | TEVS_FLICK_CTRL_MODE_MANUAL)
 #define TEVS_FLICK_CTRL_MODE_60HZ				(TEVS_FLICK_CTRL_FREQ(60) | TEVS_FLICK_CTRL_MODE_MANUAL)
-#define TEVS_AWB_MANUAL_TEMP 					HOST_COMMAND_ISP_CTRL_AWB_TEMP
-#define TEVS_AWB_MANUAL_TEMP_MAX 				HOST_COMMAND_ISP_CTRL_AWB_TEMP_MAX
-#define TEVS_AWB_MANUAL_TEMP_MIN 				HOST_COMMAND_ISP_CTRL_AWB_TEMP_MIN
-#define TEVS_AWB_MANUAL_TEMP_MASK 				(0xFFFF)
-#define TEVS_SHARPEN 							HOST_COMMAND_ISP_CTRL_SHARPEN
-#define TEVS_SHARPEN_MAX 						HOST_COMMAND_ISP_CTRL_SHARPEN_MAX
-#define TEVS_SHARPEN_MIN 						HOST_COMMAND_ISP_CTRL_SHARPEN_MIN
-#define TEVS_SHARPEN_MASK 						(0xFFFF)
-#define TEVS_BACKLIGHT_COMPENSATION 			HOST_COMMAND_ISP_CTRL_BACKLIGHT_COMPENSATION
-#define TEVS_BACKLIGHT_COMPENSATION_MAX 		HOST_COMMAND_ISP_CTRL_BACKLIGHT_COMPENSATION_MAX
-#define TEVS_BACKLIGHT_COMPENSATION_MIN 		HOST_COMMAND_ISP_CTRL_BACKLIGHT_COMPENSATION_MIN
-#define TEVS_BACKLIGHT_COMPENSATION_MASK 		(0xFFFF)
-#define TEVS_DZ_TGT_FCT 						HOST_COMMAND_ISP_CTRL_ZOOM_TIMES
-#define TEVS_DZ_TGT_FCT_MAX 					HOST_COMMAND_ISP_CTRL_ZOOM_TIMES_MAX
-#define TEVS_DZ_TGT_FCT_MIN 					HOST_COMMAND_ISP_CTRL_ZOOM_TIMES_MIN
-#define TEVS_DZ_TGT_FCT_MASK 					(0xFFFF)
-#define TEVS_SFX_MODE 							HOST_COMMAND_ISP_CTRL_EFFECT
-#define TEVS_SFX_MODE_SFX_MASK 					(0x00FF)
-#define TEVS_SFX_MODE_SFX_NORMAL 				(0U << 0)
-#define TEVS_SFX_MODE_SFX_BW 					(3U << 0)
-#define TEVS_SFX_MODE_SFX_GRAYSCALE 			(6U << 0)
-#define TEVS_SFX_MODE_SFX_NEGATIVE 				(7U << 0)
-#define TEVS_SFX_MODE_SFX_SKETCH 				(15U << 0)
-#define TEVS_SFX_MODE_SFX_NORMAL_IDX 			(0U << 0)
-#define TEVS_SFX_MODE_SFX_BW_IDX 				(1U << 0)
-#define TEVS_SFX_MODE_SFX_GRAYSCALE_IDX 		(2U << 0)
-#define TEVS_SFX_MODE_SFX_NEGATIVE_IDX 			(3U << 0)
-#define TEVS_SFX_MODE_SFX_SKETCH_IDX 			(4U << 0)
-#define TEVS_AE_CTRL_MODE 						HOST_COMMAND_ISP_CTRL_AE_MODE
-#define TEVS_AE_CTRL_MODE_MASK 					(0x00FF)
-#define TEVS_AE_CTRL_MANUAL_EXP_TIME_GAIN 		(0U << 0)
-#define TEVS_AE_CTRL_AUTO_GAIN 					(9U << 0)
-#define TEVS_AE_CTRL_FULL_AUTO 					(12U << 0)
-#define TEVS_AE_CTRL_MANUAL_EXP_TIME_GAIN_IDX 	(0U << 0)
-#define TEVS_AE_CTRL_FULL_AUTO_IDX 				(1U << 0)
+#define TEVS_AWB_MANUAL_TEMP					HOST_COMMAND_ISP_CTRL_AWB_TEMP
+#define TEVS_AWB_MANUAL_TEMP_MAX				HOST_COMMAND_ISP_CTRL_AWB_TEMP_MAX
+#define TEVS_AWB_MANUAL_TEMP_MIN				HOST_COMMAND_ISP_CTRL_AWB_TEMP_MIN
+#define TEVS_AWB_MANUAL_TEMP_MASK				0xFFFFU
+#define TEVS_SHARPEN							HOST_COMMAND_ISP_CTRL_SHARPEN
+#define TEVS_SHARPEN_MAX						HOST_COMMAND_ISP_CTRL_SHARPEN_MAX
+#define TEVS_SHARPEN_MIN						HOST_COMMAND_ISP_CTRL_SHARPEN_MIN
+#define TEVS_SHARPEN_MASK						0xFFFFU
+#define TEVS_BACKLIGHT_COMPENSATION				HOST_COMMAND_ISP_CTRL_BACKLIGHT_COMPENSATION
+#define TEVS_BACKLIGHT_COMPENSATION_MAX			HOST_COMMAND_ISP_CTRL_BACKLIGHT_COMPENSATION_MAX
+#define TEVS_BACKLIGHT_COMPENSATION_MIN			HOST_COMMAND_ISP_CTRL_BACKLIGHT_COMPENSATION_MIN
+#define TEVS_BACKLIGHT_COMPENSATION_MASK		0xFFFFU
+#define TEVS_DZ_TGT_FCT							HOST_COMMAND_ISP_CTRL_ZOOM_TIMES
+#define TEVS_DZ_TGT_FCT_MAX						HOST_COMMAND_ISP_CTRL_ZOOM_TIMES_MAX
+#define TEVS_DZ_TGT_FCT_MIN						HOST_COMMAND_ISP_CTRL_ZOOM_TIMES_MIN
+#define TEVS_DZ_TGT_FCT_MASK					0xFFFFU
+#define TEVS_SFX_MODE							HOST_COMMAND_ISP_CTRL_EFFECT
+#define TEVS_SFX_MODE_SFX_MASK					0x00FFU
+#define TEVS_SFX_MODE_SFX_NORMAL				(0U << 0)
+#define TEVS_SFX_MODE_SFX_BW					(3U << 0)
+#define TEVS_SFX_MODE_SFX_GRAYSCALE				(6U << 0)
+#define TEVS_SFX_MODE_SFX_NEGATIVE				(7U << 0)
+#define TEVS_SFX_MODE_SFX_SKETCH				(15U << 0)
+#define TEVS_SFX_MODE_SFX_NORMAL_IDX			(0U << 0)
+#define TEVS_SFX_MODE_SFX_BW_IDX				(1U << 0)
+#define TEVS_SFX_MODE_SFX_GRAYSCALE_IDX			(2U << 0)
+#define TEVS_SFX_MODE_SFX_NEGATIVE_IDX			(3U << 0)
+#define TEVS_SFX_MODE_SFX_SKETCH_IDX			(4U << 0)
+#define TEVS_AE_CTRL_MODE						HOST_COMMAND_ISP_CTRL_AE_MODE
+#define TEVS_AE_CTRL_MODE_MASK					0x00FFU
+#define TEVS_AE_CTRL_MANUAL_EXP_TIME_GAIN		(0U << 0)
+#define TEVS_AE_CTRL_AUTO_GAIN					(9U << 0)
+#define TEVS_AE_CTRL_FULL_AUTO					(12U << 0)
+#define TEVS_AE_CTRL_MANUAL_EXP_TIME_GAIN_IDX	(0U << 0)
+#define TEVS_AE_CTRL_FULL_AUTO_IDX				(1U << 0)
 #define TEVS_AE_CTRL_AUTO_GAIN_IDX				(2U << 0)
-#define TEVS_DZ_CT_X 							HOST_COMMAND_ISP_CTRL_CT_X
-#define TEVS_DZ_CT_Y 							HOST_COMMAND_ISP_CTRL_CT_Y
-#define TEVS_DZ_CT_MASK 						(0xFFFF)
-#define TEVS_DZ_CT_MAX 							HOST_COMMAND_ISP_CTRL_CT_MAX
-#define TEVS_DZ_CT_MIN 							HOST_COMMAND_ISP_CTRL_CT_MIN
+#define TEVS_DZ_CT_X							HOST_COMMAND_ISP_CTRL_CT_X
+#define TEVS_DZ_CT_Y							HOST_COMMAND_ISP_CTRL_CT_Y
+#define TEVS_DZ_CT_MASK							0xFFFFU
+#define TEVS_DZ_CT_MAX							HOST_COMMAND_ISP_CTRL_CT_MAX
+#define TEVS_DZ_CT_MIN							HOST_COMMAND_ISP_CTRL_CT_MIN
 #define TEVS_BSL_MODE_NORMAL_IDX				(0U << 0)
-#define TEVS_BSL_MODE_FLASH_IDX 				(1U << 0)
+#define TEVS_BSL_MODE_FLASH_IDX					(1U << 0)
 #define TEVS_MAX_FPS							HOST_COMMAND_ISP_CTRL_PREVIEW_MAX_FPS
-#define TEVS_MAX_FPS_MASK 						(0x00FF)
+#define TEVS_MAX_FPS_MASK						0xFFFFU
 #define TEVS_DENOISE							HOST_COMMAND_ISP_CTRL_DENOISE
-#define TEVS_DENOISE_MAX 						HOST_COMMAND_ISP_CTRL_DENOISE_MAX
-#define TEVS_DENOISE_MIN 						HOST_COMMAND_ISP_CTRL_DENOISE_MIN
-#define TEVS_DENOISE_MASK 						(0xFFFF)
+#define TEVS_DENOISE_MAX						HOST_COMMAND_ISP_CTRL_DENOISE_MAX
+#define TEVS_DENOISE_MIN						HOST_COMMAND_ISP_CTRL_DENOISE_MIN
+#define TEVS_DENOISE_MASK						0xFFFFU
 #define TEVS_TRIGGER_MODE						HOST_COMMAND_ISP_CTRL_TRIGGER_MODE
-#define TEVS_TRIGGER_MODE_MASK		 			(0x0003)
-#define TEVS_TRIGGER_MODE_BASE					0x0380
+#define TEVS_TRIGGER_MODE_MASK					0x0003U
+#define TEVS_TRIGGER_MODE_BASE					0x0380U
 #define TEVS_TRIGGER_MODE_DISABLE				TEVS_TRIGGER_MODE_BASE | (0U << 0)
 #define TEVS_TRIGGER_MODE_SYNC					TEVS_TRIGGER_MODE_BASE | (1U << 0)
 #define TEVS_TRIGGER_MODE_PERIODIC				TEVS_TRIGGER_MODE_BASE | (2U << 0)
@@ -285,26 +292,27 @@
 #define TEVS_TRIGGER_MODE_PERIODIC_IDX			(2U << 0)
 #define TEVS_TRIGGER_MODE_NON_PERIODIC_IDX		(3U << 0)
 
-#define V4L2_CID_USER_TEVS_BASE				(V4L2_CID_USER_BASE + 0x2000)
-#define V4L2_CID_TEVS_BSL_MODE				(V4L2_CID_USER_TEVS_BASE + 0)
-#define V4L2_CID_TEVS_MAX_FPS				(V4L2_CID_USER_TEVS_BASE + 1)
-#define V4L2_CID_TEVS_DENOISE				(V4L2_CID_USER_TEVS_BASE + 2)
-#define V4L2_CID_TEVS_AE_EXP_TIME_UPPER		(V4L2_CID_USER_TEVS_BASE + 3)
-#define V4L2_CID_TEVS_AE_EXP_TIME_MAX		(V4L2_CID_USER_TEVS_BASE + 4)
-#define V4L2_CID_TEVS_TRIGGER_MODE			(V4L2_CID_USER_TEVS_BASE + 5)
+#define V4L2_CID_USER_TEVS_BASE					(V4L2_CID_USER_BASE + 0x2000)
+#define V4L2_CID_TEVS_BSL_MODE					(V4L2_CID_USER_TEVS_BASE + 0)
+#define V4L2_CID_TEVS_MAX_FPS					(V4L2_CID_USER_TEVS_BASE + 1)
+#define V4L2_CID_TEVS_DENOISE					(V4L2_CID_USER_TEVS_BASE + 2)
+#define V4L2_CID_TEVS_AE_EXP_TIME_UPPER			(V4L2_CID_USER_TEVS_BASE + 3)
+#define V4L2_CID_TEVS_AE_EXP_TIME_MAX			(V4L2_CID_USER_TEVS_BASE + 4)
+#define V4L2_CID_TEVS_TRIGGER_MODE				(V4L2_CID_USER_TEVS_BASE + 5)
 
-#define DEFAULT_HEADER_VERSION 3
-#define TEVS_BOOT_TIME						(250)
-#define TEVS_CTRL_READ_RETRIES				(5)
-#define TEVS_CTRL_RETRY_DELAY_MS			(50)
-#define TOTAL_MICROSEC_PERSEC				(1000000)
+#define DEFAULT_HEADER_VERSION 					3U
+#define TEVS_BOOT_TIME							250U
+#define TEVS_CTRL_READ_RETRIES					5U
+#define TEVS_CTRL_RETRY_DELAY_MS				50U
+#define TOTAL_MICROSEC_PERSEC					1000000U
 
-#define TEVS_IMG_FORMAT_UYVY				(0x50)
+#define TEVS_IMG_FORMAT_UYVY					0x50U
+#define TEVS_IMG_FORMAT_RGB565					0x41U
 
-#define TEVS_LINK_FREQUENCY_DEFAULT			400000000ull
-#define TEVS_PIXEL_RATE_DEFAULT				200000000ull
+#define TEVS_LINK_FREQUENCY_DEFAULT				400000000ull
+#define TEVS_PIXEL_RATE_DEFAULT					200000000ull
 
-#define TEVS_CONTINUOUS_CLOCK_DEFAULT 		(0)
+#define TEVS_CONTINUOUS_CLOCK_DEFAULT 			0U
 
 struct header_info {
 	u8 header_version;
@@ -649,11 +657,11 @@ static int tevs_init_setting(struct tevs *tevs)
 static int tevs_set_stream(struct v4l2_subdev *sub_dev, int enable)
 {
 	struct tevs *tevs = container_of(sub_dev, struct tevs, v4l2_subdev);
+	const struct sensor_info *sensor = &tevs_sensor_table[tevs->selected_sensor];
 	u64 val;
 	int ret = 0;
 
-	if (tevs->selected_mode >=
-	    tevs_sensor_table[tevs->selected_sensor].res_list_size)
+	if (tevs->selected_mode >= sensor->res_list_size)
 		return -EINVAL;
 
 	dev_dbg(sub_dev->dev, "%s() enable [%x]\n", __func__, enable);
@@ -707,12 +715,8 @@ static int tevs_set_stream(struct v4l2_subdev *sub_dev, int enable)
 
 		dev_dbg(sub_dev->dev, "%s() width=%d, height=%d\n",
 			__func__,
-			tevs_sensor_table[tevs->selected_sensor]
-				.res_list[tevs->selected_mode]
-				.width,
-			tevs_sensor_table[tevs->selected_sensor]
-				.res_list[tevs->selected_mode]
-				.height);
+			sensor->res_list[tevs->selected_mode].width,
+			sensor->res_list[tevs->selected_mode].height);
 		ret = cci_write(tevs->regmap,
 				HOST_COMMAND_ISP_CTRL_PREVIEW_MIPI_CTRL,
 				tevs->vc_id, NULL);
@@ -725,25 +729,19 @@ static int tevs_set_stream(struct v4l2_subdev *sub_dev, int enable)
 			return ret;
 		ret = cci_write(tevs->regmap,
 				HOST_COMMAND_ISP_CTRL_PREVIEW_SENSOR_MODE,
-				tevs_sensor_table[tevs->selected_sensor]
-					.res_list[tevs->selected_mode]
-					.mode,
+				sensor->res_list[tevs->selected_mode].mode,
 				NULL);
 		if (ret)
 			return ret;
 		ret = cci_write(tevs->regmap,
 				HOST_COMMAND_ISP_CTRL_PREVIEW_WIDTH,
-				tevs_sensor_table[tevs->selected_sensor]
-					.res_list[tevs->selected_mode]
-					.width,
+				sensor->res_list[tevs->selected_mode].width,
 				NULL);
 		if (ret)
 			return ret;
 		ret = cci_write(tevs->regmap,
 				HOST_COMMAND_ISP_CTRL_PREVIEW_HEIGHT,
-				tevs_sensor_table[tevs->selected_sensor]
-					.res_list[tevs->selected_mode]
-					.height,
+				sensor->res_list[tevs->selected_mode].height,
 				NULL);
 		if (ret)
 			return ret;
@@ -787,15 +785,15 @@ static int tevs_enum_mbus_code(struct v4l2_subdev *sub_dev,
 			       struct v4l2_subdev_mbus_code_enum *code)
 {
 	struct tevs *tevs = container_of(sub_dev, struct tevs, v4l2_subdev);
+	const struct sensor_info *sensor = &tevs_sensor_table[tevs->selected_sensor];
+
 	if (code->pad ||
-	    code->index >=
-		    tevs_sensor_table[tevs->selected_sensor].code_list_size)
+	    code->index >= sensor->code_list_size)
 		return -EINVAL;
 
 	dev_dbg(sub_dev->dev, "%s(), index [%u]\n", __func__, code->index);
 
-	code->code =
-		tevs_sensor_table[tevs->selected_sensor].code_list[code->index];
+	code->code = sensor->code_list[code->index];
 
 	dev_dbg(sub_dev->dev, "%s(), code [0x%x]\n", __func__, code->code);
 
@@ -807,30 +805,28 @@ static int tevs_enum_frame_size(struct v4l2_subdev *sub_dev,
 				struct v4l2_subdev_frame_size_enum *fse)
 {
 	struct tevs *tevs = container_of(sub_dev, struct tevs, v4l2_subdev);
+	const struct sensor_info *sensor = &tevs_sensor_table[tevs->selected_sensor];
+	int i;
 
 	if ((fse->pad != 0) ||
-	    (fse->index >=
-	     tevs_sensor_table[tevs->selected_sensor].res_list_size))
+	    (fse->index >= sensor->res_list_size))
 		return -EINVAL;
 
-	if (fse->code != tevs_sensor_table[tevs->selected_sensor].code_list[0])
+	for (i = 0; i < sensor->code_list_size; i++) {
+		if (fse->code == sensor->code_list[i])
+			break;
+	}
+	if (i >= sensor->code_list_size)
 		return -EINVAL;
 
 	dev_dbg(sub_dev->dev, "%s(), index [%u]\n", __func__, fse->index);
 
 	if (!tevs->supports_over_4k_res &&
-	    tevs_sensor_table[tevs->selected_sensor].res_list[fse->index].width >
-		    4096)
+	    sensor->res_list[fse->index].width > 4096)
 		return -EINVAL;
 
-	fse->min_width = fse->max_width =
-		tevs_sensor_table[tevs->selected_sensor]
-			.res_list[fse->index]
-			.width;
-	fse->min_height = fse->max_height =
-		tevs_sensor_table[tevs->selected_sensor]
-			.res_list[fse->index]
-			.height;
+	fse->min_width = fse->max_width = sensor->res_list[fse->index].width;
+	fse->min_height = fse->max_height = sensor->res_list[fse->index].height;
 
 	dev_dbg(sub_dev->dev, "%s(), w [%u] h [%u]\n", __func__, fse->min_width,
 		fse->min_height);
@@ -843,7 +839,7 @@ static int tevs_enum_frame_interval(struct v4l2_subdev *sub_dev,
 				    struct v4l2_subdev_frame_interval_enum *fie)
 {
 	struct tevs *tevs = container_of(sub_dev, struct tevs, v4l2_subdev);
-	struct sensor_info *sensor = &tevs_sensor_table[tevs->selected_sensor];
+	const struct sensor_info *sensor = &tevs_sensor_table[tevs->selected_sensor];
 	int i;
 
 	if (fie->pad != 0)
@@ -905,25 +901,21 @@ static int tevs_set_fmt(struct v4l2_subdev *sub_dev,
 	struct v4l2_mbus_framefmt *fmt;
 	struct v4l2_mbus_framefmt *mbus_fmt = &format->format;
 	struct tevs *tevs = container_of(sub_dev, struct tevs, v4l2_subdev);
-	int i;
+	const struct sensor_info *sensor = &tevs_sensor_table[tevs->selected_sensor];
+	int i, j;
 
 	if (format->pad != 0)
 		return -EINVAL;
 
 	dev_dbg(sub_dev->dev, "%s(): which [%d]\n", __func__, format->which);
 
-	for (i = 0; i < tevs_sensor_table[tevs->selected_sensor].res_list_size;
-	     i++) {
-		if (mbus_fmt->width == tevs_sensor_table[tevs->selected_sensor]
-					       .res_list[i]
-					       .width &&
-		    mbus_fmt->height == tevs_sensor_table[tevs->selected_sensor]
-						.res_list[i]
-						.height)
+	for (i = 0; i < sensor->res_list_size; i++) {
+		if (mbus_fmt->width == sensor->res_list[i].width &&
+		    mbus_fmt->height == sensor->res_list[i].height)
 			break;
 	}
 
-	if (i >= tevs_sensor_table[tevs->selected_sensor].res_list_size) {
+	if (i >= sensor->res_list_size) {
 		return -EINVAL;
 	}
 
@@ -931,11 +923,18 @@ static int tevs_set_fmt(struct v4l2_subdev *sub_dev,
 	dev_dbg(sub_dev->dev, "%s() selected mode index [%d]\n", __func__,
 		tevs->selected_mode);
 
-	mbus_fmt->width =
-		tevs_sensor_table[tevs->selected_sensor].res_list[i].width;
-	mbus_fmt->height =
-		tevs_sensor_table[tevs->selected_sensor].res_list[i].height;
-	mbus_fmt->code = tevs_sensor_table[tevs->selected_sensor].code_list[0];
+	for (j = 0; j < sensor->code_list_size; j++) {
+		if (mbus_fmt->code == sensor->code_list[j])
+			break;
+	}
+	if (j == sensor->code_list_size)
+		mbus_fmt->code = sensor->code_list[0];
+
+	dev_dbg(sub_dev->dev, "%s() code [0x%x]\n", __func__, mbus_fmt->code);
+
+	mbus_fmt->width = sensor->res_list[i].width;
+	mbus_fmt->height = sensor->res_list[i].height;
+	// mbus_fmt->code = sensor->code_list[0];
 	mbus_fmt->field = V4L2_FIELD_NONE;
 	mbus_fmt->colorspace = V4L2_COLORSPACE_SRGB;
 	mbus_fmt->ycbcr_enc = V4L2_MAP_YCBCR_ENC_DEFAULT(mbus_fmt->colorspace);
@@ -958,7 +957,8 @@ static int tevs_get_selection(struct v4l2_subdev *sub_dev,
 			      struct v4l2_subdev_selection *sel)
 {
 	struct tevs *tevs = container_of(sub_dev, struct tevs, v4l2_subdev);
-	int index = tevs_sensor_table[tevs->selected_sensor].res_list_size - 1;
+	const struct sensor_info *sensor = &tevs_sensor_table[tevs->selected_sensor];
+	int index = sensor->res_list_size - 1;
 	struct v4l2_mbus_framefmt *fmt;
 
 	switch (sel->target) {
@@ -986,8 +986,8 @@ static int tevs_get_selection(struct v4l2_subdev *sub_dev,
 	case V4L2_SEL_TGT_CROP_BOUNDS:
 		sel->r.top = 0;
 		sel->r.left = 0;
-		sel->r.width = tevs_sensor_table[tevs->selected_sensor].res_list[index].width;
-		sel->r.height = tevs_sensor_table[tevs->selected_sensor].res_list[index].height;
+		sel->r.width = sensor->res_list[index].width;
+		sel->r.height = sensor->res_list[index].height;
 
 		dev_dbg(sub_dev->dev, "%s() bounds selection [%d, %d, %d, %d]\n",
 			__func__, sel->r.top, sel->r.left, sel->r.width,
@@ -1021,6 +1021,7 @@ static int tevs_set_frame_interval(struct v4l2_subdev *sub_dev,
 				   struct v4l2_subdev_frame_interval *fi)
 {
 	struct tevs *tevs = container_of(sub_dev, struct tevs, v4l2_subdev);
+	const struct sensor_info *sensor = &tevs_sensor_table[tevs->selected_sensor];
 	unsigned int max_fps, min_fps;
 	unsigned int fps =
 		fi->interval.numerator ?
@@ -1032,15 +1033,10 @@ static int tevs_set_frame_interval(struct v4l2_subdev *sub_dev,
 
 	dev_dbg(sub_dev->dev, "%s()\n", __func__);
 
-	max_fps = tevs_sensor_table[tevs->selected_sensor]
-			  .res_list[tevs->selected_mode]
-			  .framerates[0];
-	min_fps = tevs_sensor_table[tevs->selected_sensor]
-			  .res_list[tevs->selected_mode]
-			  .framerates[tevs_sensor_table[tevs->selected_sensor]
-					      .res_list[tevs->selected_mode]
-					      .framerates_size -
-				      1];
+	max_fps = sensor->res_list[tevs->selected_mode].framerates[0];
+	min_fps = sensor->res_list[tevs->selected_mode]
+			  .framerates[sensor->res_list[tevs->selected_mode]
+					      .framerates_size - 1];
 
 	if (fps > max_fps)
 		fps = max_fps;
@@ -1080,6 +1076,8 @@ static int tevs_get_frame_desc(struct v4l2_subdev *sub_dev, unsigned int pad,
 			MIPI_CSI2_DT_RAW12 :
 		tevs->fmt.code == MEDIA_BUS_FMT_SGRBG16_1X16 ?
 			MIPI_CSI2_DT_RAW16 :
+		tevs->fmt.code == MEDIA_BUS_FMT_RGB565_1X16 ?
+			MIPI_CSI2_DT_RGB565 :
 			MIPI_CSI2_DT_YUV422_8B;
 	fd->num_entries = 1;
 
@@ -2628,7 +2626,7 @@ static struct i2c_driver sensor_i2c_driver = {
 
 module_i2c_driver(sensor_i2c_driver);
 
-MODULE_AUTHOR("TECHNEXION Inc.");
+MODULE_AUTHOR("TechNexion Inc.");
 MODULE_DESCRIPTION("TechNexion TEVS camera driver");
 MODULE_LICENSE("GPL");
 MODULE_VERSION("2.0");
