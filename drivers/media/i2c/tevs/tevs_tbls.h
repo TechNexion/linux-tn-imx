@@ -1,3 +1,10 @@
+// SPDX-License-Identifier: GPL-2.0
+/*
+ * TechNexion TEVS and TEVM camera driver
+ *
+ * Copyright (C) 2024-2026 TechNexion Inc.
+ */
+
 #ifndef __SENSOR_TABLES_H__
 #define __SENSOR_TABLES_H__
 #include <linux/kernel.h>
