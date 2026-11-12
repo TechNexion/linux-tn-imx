@@ -22,7 +22,7 @@ struct resolution {
 };
 
 /*
- * AR0830 default setting for 4 data lanes and data frequency 750 MHz.
+ * AR0830 default setting for 4 data lanes and data frequency 1500 MHz.
  *
  * The supported formats.
  * This table MUST contain 4 entries per format, to cover the various flip
@@ -39,10 +39,10 @@ static u32 ar0830_code_list[] = {
     MEDIA_BUS_FMT_SGBRG10_1X10,
 };
 
-static u16 ar0830_framerates_640x480[] = { 60 };
-static u16 ar0830_framerates_1280x720[] = { 60 };
-static u16 ar0830_framerates_1920x1080[] = { 60 };
 static u16 ar0830_framerates_3840x2160[] = { 60 };
+static u16 ar0830_framerates_1920x1080[] = { 60 };
+static u16 ar0830_framerates_1280x720[] = { 60 };
+static u16 ar0830_framerates_640x480[] = { 60 };
 
 static struct resolution ar0830_res_list[] = {
 	{ .width = 3840, .height = 2160, .binning = 0x11,
@@ -60,10 +60,7 @@ static struct resolution ar0830_res_list[] = {
 };
 
 /*
- * AR0544 full resolution, matching the TEVS-AR0544 entry in
- * drivers/media/i2c/tevs/tevs_tbls.h. TEVR reads exposure/gain/timing live
- * from the MCU at probe time, so unlike tevs this table only needs to list
- * the resolution(s) the MCU exposes, not per-mode register values.
+ * AR0544 default setting for 2 data lanes and data frequency 1720 MHz.
  *
  * The supported formats.
  * This table MUST contain 4 entries per format, to cover the various flip
@@ -80,10 +77,10 @@ static u32 ar0544_code_list[] = {
     MEDIA_BUS_FMT_SGBRG10_1X10,
 };
 
-static u16 ar0544_framerates_640x480[] = { 30 };
-static u16 ar0544_framerates_1280x720[] = { 30 };
-static u16 ar0544_framerates_1920x1080[] = { 30 };
-static u16 ar0544_framerates_2592x1944[] = { 30 };
+static u16 ar0544_framerates_2592x1944[] = { 60 };
+static u16 ar0544_framerates_1920x1080[] = { 60 };
+static u16 ar0544_framerates_1280x720[] = { 60 };
+static u16 ar0544_framerates_640x480[] = { 60 };
 
 static struct resolution ar0544_res_list[] = {
 	{ .width = 2592, .height = 1944, .binning = 0x11,

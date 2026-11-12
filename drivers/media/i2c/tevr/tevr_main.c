@@ -177,6 +177,7 @@
 #define TEVR_REG_SENSOR_LINE_LENGTH_PCK_MAX			CCI_REG16(0x6068)
 #define TEVR_REG_SENSOR_LINE_LENGTH_PCK_MIN			CCI_REG16(0x606A)
 #define TEVR_REG_SENSOR_CSI_LANE_MODE				CCI_REG8(0x606C)
+#define TEVR_CSI_1_LANE_MODE						0U
 #define TEVR_CSI_2_LANE_MODE						1U
 #define TEVR_CSI_4_LANE_MODE						3U
 
@@ -280,22 +281,6 @@ static inline struct tevr *to_tevr(struct v4l2_subdev *_sd)
 	return container_of(_sd, struct tevr, sd);
 }
 
-static int tevr_i2c_read(struct tevr *tevr, u16 reg, u8 *val, u16 size)
-{
-	int ret;
-	struct i2c_client *client = v4l2_get_subdevdata(&tevr->sd);
-
-	ret = regmap_bulk_read(tevr->regmap, reg, val, size);
-	if (ret < 0) {
-		dev_err(&client->dev,
-			"Failed to read from register: ret=%d, reg=0x%x\n", ret,
-			reg);
-		return ret;
-	}
-
-	return 0;
-}
-
 /* Write then read with repeated START and no intermediate STOP. */
 static int tevr_i2c_write_read(struct tevr *tevr, u8 *request, u16 request_size,
 			       u8 *data, u16 size)
@@ -324,22 +309,6 @@ static int tevr_i2c_write_read(struct tevr *tevr, u8 *request, u16 request_size,
 		ret = -EIO;
 	dev_err(&client->dev, "I2C write/read failed: %d\n", ret);
 	return ret;
-}
-
-static int tevr_i2c_write(struct tevr *tevr, u16 reg, u8 *val, u16 size)
-{
-	int ret;
-	struct i2c_client *client = v4l2_get_subdevdata(&tevr->sd);
-
-	ret = regmap_bulk_write(tevr->regmap, reg, val, size);
-	if (ret < 0) {
-		dev_err(&client->dev,
-			"Failed to write to register: ret=%d reg=0x%x\n", ret,
-			reg);
-		return ret;
-	}
-
-	return 0;
 }
 
 /* Get bayer order based on flip setting. */
@@ -467,10 +436,25 @@ static int tevr_set_framefmt(struct tevr *tevr, struct v4l2_subdev_state *state)
 
 static int tevr_configure_lanes(struct tevr *tevr)
 {
+	u8 lane_mode;
+
+	/* Use the active lane count from DT, not the sensor maximum. */
+	switch (tevr->data_lanes) {
+	case 1:
+		lane_mode = TEVR_CSI_1_LANE_MODE;
+		break;
+	case 2:
+		lane_mode = TEVR_CSI_2_LANE_MODE;
+		break;
+	case 4:
+		lane_mode = TEVR_CSI_4_LANE_MODE;
+		break;
+	default:
+		return -EINVAL;
+	}
+
 	return cci_write(tevr->regmap, TEVR_REG_SENSOR_CSI_LANE_MODE,
-			 tevr->data_lanes == 2 ? TEVR_CSI_2_LANE_MODE :
-						 TEVR_CSI_4_LANE_MODE,
-			 NULL);
+			 lane_mode, NULL);
 }
 
 static int tevr_start_streaming(struct tevr *tevr,
@@ -502,7 +486,7 @@ static int tevr_start_streaming(struct tevr *tevr,
 	if (ret)
 		return ret;
 
-	/* Configure two or four Lane mode */
+	/* Configure the active lane count selected by DT. */
 	ret = tevr_configure_lanes(tevr);
 	if (ret) {
 		dev_err(&client->dev, "%s failed to configure lanes\n",
@@ -953,7 +937,6 @@ static const char *const bsl_mode_strings[] = {
 static int tevr_set_bsl_mode(struct tevr *tevr, s32 mode)
 {
 	struct i2c_client *client = v4l2_get_subdevdata(&tevr->sd);
-	u16 val;
 	dev_dbg(&client->dev, "%s(): set bls mode: %d", __func__, mode);
 
 	switch (mode) {
@@ -1545,11 +1528,12 @@ static int tevr_check_hwcfg(struct device *dev, struct tevr *tevr)
 	}
 
 	/* Check the number of MIPI CSI2 data lanes */
-	if (ep_cfg.bus.mipi_csi2.num_data_lanes != 2 &&
+	if (ep_cfg.bus.mipi_csi2.num_data_lanes != 1 &&
+	    ep_cfg.bus.mipi_csi2.num_data_lanes != 2 &&
 	    ep_cfg.bus.mipi_csi2.num_data_lanes != 4) {
 		dev_err_probe(
 			dev, -EINVAL,
-			"only 2 or 4 data lanes are currently supported\n");
+			"only 1, 2 or 4 data lanes are currently supported\n");
 		goto error_out;
 	}
 
@@ -1837,6 +1821,7 @@ static int tevr_select_link(struct tevr *tevr)
 	struct device *dev = tevr->sd.dev;
 	unsigned int i;
 
+	/* num_data_lanes is the sensor maximum, not the active count. */
 	if (tevr->data_lanes > sensor->num_data_lanes)
 		return dev_err_probe(
 			dev, -EINVAL,
