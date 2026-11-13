@@ -1178,6 +1178,30 @@ static int neoisp_s_selection(struct file *file, void *fh, struct v4l2_selection
 	return 0;
 }
 
+static int neoisp_reqbufs(struct file *file, void *fh,
+			  struct v4l2_requestbuffers *req)
+{
+	struct neoisp_node_s *node = video_drvdata(file);
+
+	if (node->buf_type == V4L2_BUF_TYPE_VIDEO_CAPTURE_MPLANE &&
+	    req->memory == V4L2_MEMORY_MMAP)
+		req->flags |= V4L2_MEMORY_FLAG_NON_COHERENT;
+
+	return vb2_ioctl_reqbufs(file, fh, req);
+}
+
+static int neoisp_create_bufs(struct file *file, void *fh,
+			      struct v4l2_create_buffers *create)
+{
+	struct neoisp_node_s *node = video_drvdata(file);
+
+	if (node->buf_type == V4L2_BUF_TYPE_VIDEO_CAPTURE_MPLANE &&
+	    create->memory == V4L2_MEMORY_MMAP)
+		create->flags |= V4L2_MEMORY_FLAG_NON_COHERENT;
+
+	return vb2_ioctl_create_bufs(file, fh, create);
+}
+
 static const struct v4l2_ioctl_ops neoisp_ioctl_ops = {
 	.vidioc_querycap		= neoisp_querycap,
 
@@ -1202,12 +1226,14 @@ static const struct v4l2_ioctl_ops neoisp_ioctl_ops = {
 
 	.vidioc_g_selection		= neoisp_g_selection,
 	.vidioc_s_selection		= neoisp_s_selection,
-	.vidioc_reqbufs			= vb2_ioctl_reqbufs,
+	// .vidioc_reqbufs			= vb2_ioctl_reqbufs,
+	.vidioc_reqbufs			= neoisp_reqbufs,
 	.vidioc_querybuf		= vb2_ioctl_querybuf,
 	.vidioc_qbuf			= vb2_ioctl_qbuf,
 	.vidioc_dqbuf			= vb2_ioctl_dqbuf,
 	.vidioc_prepare_buf		= vb2_ioctl_prepare_buf,
-	.vidioc_create_bufs		= vb2_ioctl_create_bufs,
+	// .vidioc_create_bufs		= vb2_ioctl_create_bufs,
+	.vidioc_create_bufs		= neoisp_create_bufs,
 	.vidioc_expbuf			= vb2_ioctl_expbuf,
 
 	.vidioc_streamon		= vb2_ioctl_streamon,
@@ -1484,6 +1510,12 @@ static int neoisp_init_node(struct neoisp_node_group_s *node_group, u32 id)
 	q->type = node->buf_type;
 	q->io_modes = VB2_MMAP | VB2_DMABUF;
 	q->mem_ops = &vb2_dma_contig_memops;
+	/*
+	 * Allow userspace to request non-coherent MMAP image buffers.
+	 * Keep cache synchronization enabled unless explicitly skipped.
+	 */
+	if (q->type == V4L2_BUF_TYPE_VIDEO_CAPTURE_MPLANE)
+		q->allow_cache_hints = 1;
 	q->drv_priv = node;
 	if (node->id == NEOISP_PARAMS_NODE)
 		q->ops = &neoisp_params_node_queue_ops;
