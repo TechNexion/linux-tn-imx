@@ -119,9 +119,9 @@
 #define TEVR_DTP_CHUNK_SIZE							256U
 
 /* Define host command register of sensor control page. */
-#define TEVR_REG_SENSOR_MODE_SELECT					CCI_REG8(0x6000)
-#define TEVR_SENSOR_MODE_STANDBY					0x00U
-#define TEVR_SENSOR_MODE_STREAMING					0x01U
+#define TEVR_REG_SENSOR_MODE_SELECT					CCI_REG16(0x6000)
+#define TEVR_SENSOR_MODE_STANDBY					0U
+#define TEVR_SENSOR_MODE_STREAMING					1U
 #define TEVR_REG_SENSOR_X_OUTPUT_SIZE				CCI_REG16(0x6002)
 #define TEVR_REG_SENSOR_Y_OUTPUT_SIZE				CCI_REG16(0x6004)
 #define TEVR_REG_SENSOR_X_OUTPUT_OFFSET				CCI_REG16(0x6006)
@@ -154,8 +154,8 @@
 #define TEVR_REG_TEST_DATA_GREENB					CCI_REG16(0x603A)
 #define TEVR_REG_TEST_DATA_COLOR_MAX				CCI_REG16(0x603C)
 #define TEVR_REG_TEST_DATA_COLOR_MIN				CCI_REG16(0x603E)
-#define TEVR_REG_IMAGE_MODES						CCI_REG8(0x6040)
-#define TEVR_REG_TRIGGER_MODES						CCI_REG8(0x6042)
+#define TEVR_REG_IMAGE_MODES						CCI_REG16(0x6040)
+#define TEVR_REG_TRIGGER_MODES						CCI_REG16(0x6042)
 #define TEVR_REG_MIPI_DATA_RATE						CCI_REG16(0x6044)
 #define TEVR_REG_DIGITAL_GAIN_GREENR				CCI_REG16(0x6046)
 #define TEVR_REG_DIGITAL_GAIN_BLUE					CCI_REG16(0x6048)
@@ -169,20 +169,20 @@
 #define TEVR_REG_SHORT_DIGITAL_GAIN_GREENB			CCI_REG16(0x6058)
 #define TEVR_REG_SHORT_DIGITAL_GAIN_COLOR_MAX		CCI_REG16(0x605A)
 #define TEVR_REG_SHORT_DIGITAL_GAIN_COLOR_MIN		CCI_REG16(0x605C)
-#define TEVR_REG_IMAGE_ORIENTATION					CCI_REG8(0x605E)
+#define TEVR_REG_IMAGE_ORIENTATION					CCI_REG16(0x605E)
 #define TEVR_REG_SENSOR_FRAME_LENGTH_LINES			CCI_REG16(0x6060)
 #define TEVR_REG_SENSOR_FRAME_LENGTH_LINES_MAX		CCI_REG16(0x6062)
 #define TEVR_REG_SENSOR_FRAME_LENGTH_LINES_MIN		CCI_REG16(0x6064)
 #define TEVR_REG_SENSOR_LINE_LENGTH_PCK				CCI_REG16(0x6066)
 #define TEVR_REG_SENSOR_LINE_LENGTH_PCK_MAX			CCI_REG16(0x6068)
 #define TEVR_REG_SENSOR_LINE_LENGTH_PCK_MIN			CCI_REG16(0x606A)
-#define TEVR_REG_SENSOR_CSI_LANE_MODE				CCI_REG8(0x606C)
+#define TEVR_REG_SENSOR_CSI_LANE_MODE				CCI_REG16(0x606C)
 #define TEVR_CSI_1_LANE_MODE						0U
 #define TEVR_CSI_2_LANE_MODE						1U
 #define TEVR_CSI_4_LANE_MODE						3U
 
 #define TEVR_REG_SENSOR_FRAME_COUNT					CCI_REG16(0x606E)
-#define TEVR_REG_SENSOR_STANDBY_CONTROLLED_BY_GPI	CCI_REG8(0x6070)
+#define TEVR_REG_SENSOR_STANDBY_CONTROLLED_BY_GPI	CCI_REG16(0x6070)
 #define TEVR_REG_SENSOR_VT_PIX_CLK_DIV				CCI_REG16(0x6072)
 #define TEVR_REG_SENSOR_VT_SYS_CLK_DIV				CCI_REG16(0x6074)
 #define TEVR_REG_SENSOR_VT_PRE_PLL_CLK_DIV			CCI_REG16(0x6076)
@@ -265,6 +265,7 @@ struct tevr {
 
 	/* V4L2 Controls */
 	struct v4l2_ctrl_handler ctrl_handler;
+	bool setting_up_controls;
 	struct v4l2_ctrl *exposure;
 	struct v4l2_ctrl *hflip;
 	struct v4l2_ctrl *vflip;
@@ -386,6 +387,7 @@ static int tevr_power_off(struct device *dev)
 	struct tevr *tevr = to_tevr(sd);
 
 	gpiod_set_value_cansleep(tevr->reset_gpio, 0);
+	gpiod_set_value_cansleep(tevr->standby_gpio, 0);
 	gpiod_set_value_cansleep(tevr->host_pwdn_gpio, 0);
 
 	return 0;
@@ -471,28 +473,24 @@ static int tevr_start_streaming(struct tevr *tevr,
 			TEVR_SENSOR_BINNING_NORMAL, NULL);
 	if (ret)
 		return ret;
+	usleep_range(3000, 3200);
 
 	/* MCU applies the window and offsets for this size and binning. */
 	ret = cci_write(tevr->regmap, TEVR_REG_SENSOR_X_OUTPUT_SIZE,
 			mode->width, NULL);
 	if (ret)
 		return ret;
+	usleep_range(3000, 3200);
 	ret = cci_write(tevr->regmap, TEVR_REG_SENSOR_Y_OUTPUT_SIZE,
 			mode->height, NULL);
 	if (ret)
 		return ret;
+	usleep_range(3000, 3200);
 	ret = cci_write(tevr->regmap, TEVR_REG_SENSOR_BINNING_CONFIGURATION,
 			mode->binning, NULL);
 	if (ret)
 		return ret;
-
-	/* Configure the active lane count selected by DT. */
-	ret = tevr_configure_lanes(tevr);
-	if (ret) {
-		dev_err(&client->dev, "%s failed to configure lanes\n",
-			__func__);
-		return ret;
-	}
+	usleep_range(3000, 3200);
 
 	/* Apply format and crop settings. */
 	ret = tevr_set_framefmt(tevr, state);
@@ -503,7 +501,9 @@ static int tevr_start_streaming(struct tevr *tevr,
 	}
 
 	/* Apply customized values from user */
+	tevr->setting_up_controls = true;
 	ret = __v4l2_ctrl_handler_setup(tevr->sd.ctrl_handler);
+	tevr->setting_up_controls = false;
 	if (ret)
 		return ret;
 
@@ -991,54 +991,81 @@ static int tevr_set_ctrl(struct v4l2_ctrl *ctrl)
 	case V4L2_CID_EXPOSURE:
 		ret = cci_write(tevr->regmap, TEVR_REG_SENSOR_EXPOSURE_T1,
 				ctrl->val, NULL);
+		dev_dbg(&client->dev,
+				"V4L2_CID_EXPOSURE set to %d\n", ctrl->val);
 		break;
 	case V4L2_CID_HFLIP:
 	case V4L2_CID_VFLIP:
 		ret = cci_write(tevr->regmap, TEVR_REG_IMAGE_ORIENTATION,
 				tevr->hflip->val | tevr->vflip->val << 1, NULL);
+		dev_dbg(&client->dev,
+				"V4L2_CID_FLIP set to %d\n", tevr->hflip->val | tevr->vflip->val << 1);
 		break;
 	case V4L2_CID_VBLANK:
 		ret = cci_write(tevr->regmap,
 				TEVR_REG_SENSOR_FRAME_LENGTH_LINES,
 				mode->height + ctrl->val, NULL);
+		dev_dbg(&client->dev,
+				"V4L2_CID_VBLANK set to %d\n", mode->height + ctrl->val);
 		break;
 	case V4L2_CID_ANALOGUE_GAIN:
 		ret = cci_write(tevr->regmap, TEVR_REG_SENSOR_ANALOGUE_GAIN_T1,
 				ctrl->val, NULL);
+		dev_dbg(&client->dev,
+				"V4L2_CID_ANALOGUE_GAIN set to %d\n", ctrl->val);
 		break;
 	case V4L2_CID_DIGITAL_GAIN:
 		ret = cci_write(tevr->regmap, TEVR_REG_SENSOR_DIGITAL_GAIN_T1,
 				ctrl->val, NULL);
+		dev_dbg(&client->dev,
+				"V4L2_CID_DIGITAL_GAIN set to %d\n", ctrl->val);
 		break;
 	case V4L2_CID_TEST_PATTERN:
 		ret = cci_write(tevr->regmap,
 				TEVR_REG_SENSOR_TEST_PATTERN_MODES,
 				tevr_test_pattern_val[ctrl->val], NULL);
+		dev_dbg(&client->dev,
+				"V4L2_CID_TEST_PATTERN set to %d\n", ctrl->val);
 		break;
 	case V4L2_CID_TEST_PATTERN_RED:
 		ret = cci_write(tevr->regmap, TEVR_REG_TEST_DATA_RED, ctrl->val,
 				NULL);
+		dev_dbg(&client->dev,
+				"V4L2_CID_TEST_PATTERN_RED set to %d\n", ctrl->val);
 		break;
 	case V4L2_CID_TEST_PATTERN_GREENR:
 		ret = cci_write(tevr->regmap, TEVR_REG_TEST_DATA_GREENR,
 				ctrl->val, NULL);
+		dev_dbg(&client->dev,
+				"V4L2_CID_TEST_PATTERN_GREENR set to %d\n", ctrl->val);
 		break;
 	case V4L2_CID_TEST_PATTERN_BLUE:
 		ret = cci_write(tevr->regmap, TEVR_REG_TEST_DATA_BLUE,
 				ctrl->val, NULL);
+		dev_dbg(&client->dev,
+				"V4L2_CID_TEST_PATTERN_BLUE set to %d\n", ctrl->val);
 		break;
 	case V4L2_CID_TEST_PATTERN_GREENB:
 		ret = cci_write(tevr->regmap, TEVR_REG_TEST_DATA_GREENB,
 				ctrl->val, NULL);
+		dev_dbg(&client->dev,
+				"V4L2_CID_TEST_PATTERN_GREENB set to %d\n", ctrl->val);
 		break;
 	case V4L2_CID_TEVR_BSL_MODE:
-		return tevr_set_bsl_mode(tevr, ctrl->val);
+		if (tevr->setting_up_controls)
+			return 0;
+		ret = tevr_set_bsl_mode(tevr, ctrl->val);
+		dev_dbg(&client->dev,
+				"V4L2_CID_TEVR_BSL_MODE set to %d\n", ctrl->val);
+		break;
 	case V4L2_CID_TEVR_FPS:
 		ret = cci_write(tevr->regmap, TEVR_REG_SENSOR_FRAMES_PER_SECOND,
 				ctrl->val, NULL);
+		dev_dbg(&client->dev,
+				"V4L2_CID_TEVR_FPS set to %d\n", ctrl->val);
 		break;
 	default:
-		dev_info(&client->dev,
+		dev_err(&client->dev,
 			 "ctrl(id:0x%x,val:0x%x) is not handled\n", ctrl->id,
 			 ctrl->val);
 		ret = -EINVAL;
@@ -1504,6 +1531,7 @@ static int tevr_check_hwcfg(struct device *dev, struct tevr *tevr)
 
 		return ret;
 	}
+	gpiod_set_value_cansleep(tevr->standby_gpio, 0);
 
 	tevr->host_pwdn_gpio =
 		devm_gpiod_get_optional(dev, "host-pwdn", GPIOD_OUT_LOW);
