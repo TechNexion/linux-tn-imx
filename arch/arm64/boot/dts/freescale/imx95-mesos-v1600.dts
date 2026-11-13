@@ -229,7 +229,6 @@
 		reset-gpios = <&gpio2 28 GPIO_ACTIVE_HIGH>;
 		standby-gpios = <&gpio2 27 GPIO_ACTIVE_HIGH>;
 
-		data-frequency = <750>;
 		vc-id = <0>;
 		trigger-mode = <0>;
 
@@ -238,8 +237,7 @@
 				remote-endpoint = <&mipi_csi0_ep>;
 				data-lanes = <1 2 3 4>;
 				clock-lanes = <0>;
-				clock-noncontinuous;
-				link-frequencies = /bits/ 64 <400000000>;
+				link-frequencies = /bits/ 64 <750000000>;
 			};
 		};
 	};
