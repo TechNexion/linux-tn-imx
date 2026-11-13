@@ -38,7 +38,6 @@
 				remote-endpoint = <&mipi_csi1_ep>;
 				data-lanes = <1 2 3 4>;
 				clock-lanes = <0>;
-				clock-noncontinuous;
 				link-frequencies = /bits/ 64 <750000000>;
 			};
 		};
