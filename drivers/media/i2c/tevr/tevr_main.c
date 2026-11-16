@@ -204,6 +204,9 @@
 
 #define DEFAULT_HEADER_VERSION						3U
 #define TEVR_BOOT_TIME								800U
+#define TEVR_CTRL_READ_RETRIES						5U
+#define TEVR_CTRL_RETRY_DELAY_MS					50U
+#define TOTAL_MICROSEC_PERSEC						1000000U
 
 #define TEVR_BSL_MODE_NORMAL_IDX					0U
 #define TEVR_BSL_MODE_FLASH_IDX						1U
@@ -468,29 +471,21 @@ static int tevr_start_streaming(struct tevr *tevr,
 			 .res_list[tevr->selected_mode];
 	int ret;
 
-	/* Reset binning so MCU accepts sizes smaller than the current resolution. */
-	ret = cci_write(tevr->regmap, TEVR_REG_SENSOR_BINNING_CONFIGURATION,
-			TEVR_SENSOR_BINNING_NORMAL, NULL);
-	if (ret)
-		return ret;
-	usleep_range(3000, 3200);
-
 	/* MCU applies the window and offsets for this size and binning. */
 	ret = cci_write(tevr->regmap, TEVR_REG_SENSOR_X_OUTPUT_SIZE,
 			mode->width, NULL);
 	if (ret)
 		return ret;
-	usleep_range(3000, 3200);
+
 	ret = cci_write(tevr->regmap, TEVR_REG_SENSOR_Y_OUTPUT_SIZE,
 			mode->height, NULL);
 	if (ret)
 		return ret;
-	usleep_range(3000, 3200);
+
 	ret = cci_write(tevr->regmap, TEVR_REG_SENSOR_BINNING_CONFIGURATION,
 			mode->binning, NULL);
 	if (ret)
 		return ret;
-	usleep_range(3000, 3200);
 
 	/* Apply format and crop settings. */
 	ret = tevr_set_framefmt(tevr, state);
@@ -1100,6 +1095,69 @@ static struct v4l2_ctrl_config tevr_fps = {
 	.def = 60,
 };
 
+static int tevr_read_ctrl_range(struct tevr *tevr, u32 reg, u32 max_reg,
+				u32 min_reg, u8 size, u32 mask,
+				s64 *ctrl_def, s64 *ctrl_max,
+				s64 *ctrl_min)
+{
+	struct i2c_client *client = v4l2_get_subdevdata(&tevr->sd);
+	s64 def = 0;
+	s64 max = 0;
+	s64 min = 0;
+	int ret = -ERANGE;
+	int i;
+
+	if (size != sizeof(u16) && size != sizeof(u32))
+		return -EINVAL;
+
+	for (i = 0; i < TEVR_CTRL_READ_RETRIES; i++) {
+		ret = cci_read(tevr->regmap, reg, &def, NULL);
+		if (ret) {
+			dev_dbg(&client->dev,
+				 "control 0x%04x default read failed on attempt %d: %d\n",
+				 reg, i + 1, ret);
+			goto retry;
+		}
+
+		ret = cci_read(tevr->regmap, max_reg, &max, NULL);
+		if (ret) {
+			dev_dbg(&client->dev,
+				 "control 0x%04x maximum read failed on attempt %d: %d\n",
+				 reg, i + 1, ret);
+			goto retry;
+		}
+
+		ret = cci_read(tevr->regmap, min_reg, &min, NULL);
+		if (ret) {
+			dev_dbg(&client->dev,
+				 "control 0x%04x minimum read failed on attempt %d: %d\n",
+				 reg, i + 1, ret);
+			goto retry;
+		}
+
+		if (min <= def && def <= max) {
+			*ctrl_min = min & mask;
+			*ctrl_max = max & mask;
+			*ctrl_def = def & mask;
+			return 0;
+		}
+
+		ret = -ERANGE;
+		dev_dbg(&client->dev,
+			 "invalid control range reg 0x%04x: min %lld, max %lld, default %lld\n",
+			 reg, min, max, def);
+
+retry:
+		if (i + 1 < TEVR_CTRL_READ_RETRIES)
+			msleep(TEVR_CTRL_RETRY_DELAY_MS);
+	}
+
+	dev_err(&client->dev,
+		"failed to read valid control 0x%04x range: min %lld, max %lld, default %lld, error %d\n",
+		reg, min, max, def, ret);
+	return ret;
+}
+
 /* Initialize control handlers */
 static int tevr_init_controls(struct tevr *tevr)
 {
@@ -1114,8 +1172,7 @@ static int tevr_init_controls(struct tevr *tevr)
 	int i, ret;
 
 	ctrl_hdlr = &tevr->ctrl_handler;
-	ret = v4l2_ctrl_handler_init(ctrl_hdlr, 14);
-
+	ret = v4l2_ctrl_handler_init(ctrl_hdlr, 16);
 	if (ret) {
 		dev_err(&client->dev,
 			"%s() v4l2_ctrl_handler_init() fail. Error code: %d\n",
@@ -1123,120 +1180,60 @@ static int tevr_init_controls(struct tevr *tevr)
 		return ret;
 	}
 
-	ret = cci_read(tevr->regmap, TEVR_REG_SENSOR_EXPOSURE_T1_MIN, &val,
-		       NULL);
-
-	if (ret) {
-		dev_err(&client->dev,
-			"%s() cci_read() TEVR_REG_SENSOR_EXPOSURE_TIME_MIN fail. Error code: %d\n",
-			__func__, ret);
+	ret = tevr_read_ctrl_range(tevr, TEVR_REG_SENSOR_EXPOSURE_T1,
+				   TEVR_REG_SENSOR_EXPOSURE_T1_MAX,
+				   TEVR_REG_SENSOR_EXPOSURE_T1_MIN,
+				   sizeof(u32), 0xFFFFFFFF, &def,
+				   &max, &min);
+	if (ret)
 		goto error;
-	}
-
-	min = val;
-
-	ret = cci_read(tevr->regmap, TEVR_REG_SENSOR_EXPOSURE_T1_MAX, &val,
-		       NULL);
-
-	if (ret) {
-		dev_err(&client->dev,
-			"%s() cci_read() TEVR_REG_SENSOR_EXPOSURE_TIME_MAX fail. Error code: %d\n",
-			__func__, ret);
-		goto error;
-	}
-
-	max = val;
-
-	ret = cci_read(tevr->regmap, TEVR_REG_SENSOR_EXPOSURE_T1, &val, NULL);
-
-	if (ret) {
-		dev_err(&client->dev,
-			"%s() cci_read() TEVR_REG_SENSOR_EXPOSURE_T1 fail. Error code: %d\n",
-			__func__, ret);
-		goto error;
-	}
-
-	def = val;
-
 	tevr->exposure = v4l2_ctrl_new_std(ctrl_hdlr, &tevr_ctrl_ops,
 					   V4L2_CID_EXPOSURE, min, max, 1, def);
-
-	if (tevr->exposure == NULL) {
-		dev_err(&client->dev, "%s() tevr->exposure is null.\n",
-			__func__);
+	if (ctrl_hdlr->error) {
+		ret = ctrl_hdlr->error;
+		dev_err(&client->dev, "exposure ctrls init error (%d)\n", ret);
 		goto error;
 	}
 
 	tevr->hflip = v4l2_ctrl_new_std(ctrl_hdlr, &tevr_ctrl_ops,
 					V4L2_CID_HFLIP, 0, 1, 1, 0);
-
-	if (tevr->hflip)
-		tevr->hflip->flags |= V4L2_CTRL_FLAG_MODIFY_LAYOUT;
-	else {
-		dev_err(&client->dev, "%s() tevr->hflip is null.\n", __func__);
+	if (ctrl_hdlr->error) {
+		ret = ctrl_hdlr->error;
+		dev_err(&client->dev, "hflip ctrls init error (%d)\n", ret);
 		goto error;
 	}
+	tevr->hflip->flags |= V4L2_CTRL_FLAG_MODIFY_LAYOUT;
 
 	tevr->vflip = v4l2_ctrl_new_std(ctrl_hdlr, &tevr_ctrl_ops,
 					V4L2_CID_VFLIP, 0, 1, 1, 0);
-
-	if (tevr->vflip)
-		tevr->vflip->flags |= V4L2_CTRL_FLAG_MODIFY_LAYOUT;
-	else {
-		dev_err(&client->dev, "%s() tevr->vflip is null.\n", __func__);
+	if (ctrl_hdlr->error) {
+		ret = ctrl_hdlr->error;
+		dev_err(&client->dev, "vflip ctrls init error (%d)\n", ret);
 		goto error;
 	}
+	tevr->vflip->flags |= V4L2_CTRL_FLAG_MODIFY_LAYOUT;
 
-	ret = cci_read(tevr->regmap, TEVR_REG_SENSOR_FRAME_LENGTH_LINES_MIN,
-		       &val, NULL);
-
-	if (ret) {
-		dev_err(&client->dev,
-			"%s() cci_read() TEVR_REG_SENSOR_FRAME_LENGTH_LINES_MIN fail. Error code: %d\n",
-			__func__, ret);
+	ret = tevr_read_ctrl_range(tevr, TEVR_REG_SENSOR_FRAME_LENGTH_LINES,
+				   TEVR_REG_SENSOR_FRAME_LENGTH_LINES_MAX,
+				   TEVR_REG_SENSOR_FRAME_LENGTH_LINES_MIN,
+				   sizeof(u16), 0xFFFF, &def,
+				   &max, &min);
+	if (ret)
 		goto error;
-	}
-
-	min = val - mode->height;
-
-	ret = cci_read(tevr->regmap, TEVR_REG_SENSOR_FRAME_LENGTH_LINES_MAX,
-		       &val, NULL);
-
-	if (ret) {
-		dev_err(&client->dev,
-			"%s() cci_read() TEVR_REG_SENSOR_FRAME_LENGTH_LINES_MAX fail. Error code: %d\n",
-			__func__, ret);
-		goto error;
-	}
-
-	max = val - mode->height;
-
-	ret = cci_read(tevr->regmap, TEVR_REG_SENSOR_FRAME_LENGTH_LINES, &val,
-		       NULL);
-
-	if (ret) {
-		dev_err(&client->dev,
-			"%s() cci_read() TEVR_REG_SENSOR_FRAME_LENGTH_LINES fail. Error code: %d\n",
-			__func__, ret);
-		goto error;
-	}
-
-	def = val - mode->height;
-
 	tevr->vblank = v4l2_ctrl_new_std(ctrl_hdlr, &tevr_ctrl_ops,
-					 V4L2_CID_VBLANK, min, max, 1, def);
-
-	if (tevr->vblank == NULL) {
-		dev_err(&client->dev, "%s() tevr->vblank is null.\n", __func__);
+					 V4L2_CID_VBLANK, min - mode->height,
+					 max - mode->height, 1, def - mode->height);
+	if (ctrl_hdlr->error) {
+		ret = ctrl_hdlr->error;
+		dev_err(&client->dev, "vblank ctrls init error (%d)\n", ret);
 		goto error;
 	}
 
 	ret = cci_read(tevr->regmap, TEVR_REG_SENSOR_LINE_LENGTH_PCK, &val,
 		       NULL);
-
 	if (ret) {
 		dev_err(&client->dev,
-			"%s() cci_read() TEVR_REG_SENSOR_LINE_LENGTH_PCK fail. Error code: %d\n",
+			"%s() read TEVR_REG_SENSOR_LINE_LENGTH_PCK fail. Error code: %d\n",
 			__func__, ret);
 		goto error;
 	}
@@ -1244,224 +1241,152 @@ static int tevr_init_controls(struct tevr *tevr)
 	def = (val /
 	       tevr_sensor_table[tevr->selected_sensor].multiple_of_llpck) -
 	      mode->width;
-
 	tevr->hblank = v4l2_ctrl_new_std(ctrl_hdlr, &tevr_ctrl_ops,
 					 V4L2_CID_HBLANK, def, def, 1, def);
+	if (ctrl_hdlr->error) {
+		ret = ctrl_hdlr->error;
+		dev_err(&client->dev, "hblank ctrls init error (%d)\n", ret);
+		goto error;
+	}
+	tevr->hblank->flags |= V4L2_CTRL_FLAG_READ_ONLY;
 
-	if (tevr->hblank)
-		tevr->hblank->flags |= V4L2_CTRL_FLAG_READ_ONLY;
-	else {
-		dev_err(&client->dev, "%s() tevr->hblank is null.\n", __func__);
+	ret = tevr_read_ctrl_range(tevr, TEVR_REG_SENSOR_ANALOGUE_GAIN_T1,
+				   TEVR_REG_SENSOR_ANALOGUE_GAIN_T1_MAX,
+				   TEVR_REG_SENSOR_ANALOGUE_GAIN_T1_MIN,
+				   sizeof(u16), 0xFFFF, &def,
+				   &max, &min);
+	if (ret)
+		goto error;
+	v4l2_ctrl_new_std(ctrl_hdlr, &tevr_ctrl_ops, V4L2_CID_ANALOGUE_GAIN,
+						min, max, 1, def);
+	if (ctrl_hdlr->error) {
+		ret = ctrl_hdlr->error;
+		dev_err(&client->dev, "analogue_gain ctrls init error (%d)\n", ret);
 		goto error;
 	}
 
-	ret = cci_read(tevr->regmap, TEVR_REG_SENSOR_ANALOGUE_GAIN_T1_MIN, &val,
-		       NULL);
-
-	if (ret) {
-		dev_err(&client->dev,
-			"%s() cci_read() TEVR_REG_SENSOR_ANALOGUE_GAIN_T1_MIN fail. Error code: %d\n",
-			__func__, ret);
+	ret = tevr_read_ctrl_range(tevr, TEVR_REG_SENSOR_DIGITAL_GAIN_T1,
+				   TEVR_REG_SENSOR_DIGITAL_GAIN_T1_MAX,
+				   TEVR_REG_SENSOR_DIGITAL_GAIN_T1_MIN,
+				   sizeof(u16), 0xFFFF, &def,
+				   &max, &min);
+	if (ret)
 		goto error;
-	}
-
-	min = val;
-
-	ret = cci_read(tevr->regmap, TEVR_REG_SENSOR_ANALOGUE_GAIN_T1_MAX, &val,
-		       NULL);
-
-	if (ret) {
-		dev_err(&client->dev,
-			"%s() cci_read() TEVR_REG_SENSOR_ANALOGUE_GAIN_T1_MAX fail. Error code: %d\n",
-			__func__, ret);
-		goto error;
-	}
-
-	max = val;
-
-	ret = cci_read(tevr->regmap, TEVR_REG_SENSOR_ANALOGUE_GAIN_T1, &val,
-		       NULL);
-
-	if (ret) {
-		dev_err(&client->dev,
-			"%s() cci_read() TEVR_REG_SENSOR_ANALOGUE_GAIN_T1 fail. Error code: %d\n",
-			__func__, ret);
-		goto error;
-	}
-
-	def = val;
-
-	if (v4l2_ctrl_new_std(ctrl_hdlr, &tevr_ctrl_ops, V4L2_CID_ANALOGUE_GAIN,
-			      min, max, 1, def) == NULL) {
-		dev_err(&client->dev,
-			"%s() return of v4l2_ctrl_new_std() is null for V4L2_CID_ANALOGUE_GAIN.\n",
-			__func__);
-		goto error;
-	}
-
-	ret = cci_read(tevr->regmap, TEVR_REG_SENSOR_DIGITAL_GAIN_T1_MIN, &val,
-		       NULL);
-
-	if (ret) {
-		dev_err(&client->dev,
-			"%s() cci_read() TEVR_REG_SENSOR_DIGITAL_GAIN_MIN fail. Error code: %d\n",
-			__func__, ret);
-		goto error;
-	}
-
-	min = val;
-
-	ret = cci_read(tevr->regmap, TEVR_REG_SENSOR_DIGITAL_GAIN_T1_MAX, &val,
-		       NULL);
-
-	if (ret) {
-		dev_err(&client->dev,
-			"%s() cci_read() TEVR_REG_SENSOR_DIGITAL_GAIN_MAX fail. Error code: %d\n",
-			__func__, ret);
-		goto error;
-	}
-
-	max = val;
-
-	ret = cci_read(tevr->regmap, TEVR_REG_SENSOR_DIGITAL_GAIN_T1, &val,
-		       NULL);
-
-	if (ret) {
-		dev_err(&client->dev,
-			"%s() cci_read() TEVR_REG_SENSOR_DIGITAL_GAIN fail. Error code: %d\n",
-			__func__, ret);
-		goto error;
-	}
-
-	def = val;
-
-	if (v4l2_ctrl_new_std(ctrl_hdlr, &tevr_ctrl_ops, V4L2_CID_DIGITAL_GAIN,
-			      min, max, 1, def) == NULL) {
-		dev_err(&client->dev,
-			"%s() return of v4l2_ctrl_new_std() is null for V4L2_CID_DIGITAL_GAIN.\n",
-			__func__);
-		goto error;
-	}
-
-	/* By default, PIXEL_RATE is read only */
-	ret = cci_read(tevr->regmap, TEVR_REG_SENSOR_OP_PIXEL_CLOCK, &val,
-		       NULL);
-
-	if (ret) {
-		dev_err(&client->dev,
-			"%s() cci_read() TEVR_REG_SENSOR_OP_PIXEL_CLOCK fail. Error code: %d\n",
-			__func__, ret);
-		goto error;
-	}
-
-	def = min = max = val * tevr->data_lanes;
-	tevr->pixel_rate = v4l2_ctrl_new_std(ctrl_hdlr, &tevr_ctrl_ops,
-					     V4L2_CID_PIXEL_RATE, min, max, 1,
-					     def);
-
-	if (tevr->pixel_rate)
-		tevr->pixel_rate->flags |= V4L2_CTRL_FLAG_READ_ONLY;
-	else {
-		dev_err(&client->dev, "%s() tevr->pixel_rate is null.\n",
-			__func__);
+	v4l2_ctrl_new_std(ctrl_hdlr, &tevr_ctrl_ops, V4L2_CID_DIGITAL_GAIN,
+						min, max, 1, def);
+	if (ctrl_hdlr->error) {
+		ret = ctrl_hdlr->error;
+		dev_err(&client->dev, "digital_gain ctrls init error (%d)\n", ret);
 		goto error;
 	}
 
 	ret = cci_read(tevr->regmap, TEVR_REG_SENSOR_CSI_DATA_FORMAT, &val,
 		       NULL);
-
 	if (ret) {
 		dev_err(&client->dev,
-			"%s() cci_read() TEVR_REG_SENSOR_CSI_DATA_FORMAT fail. Error code: %d\n",
+			"%s() read TEVR_REG_SENSOR_CSI_DATA_FORMAT fail. Error code: %d\n",
 			__func__, ret);
 		goto error;
 	}
-
 	tevr->bpp = val >> 8;
+
 	/* Module lane rate is independent of the number of active lanes. */
 	tevr->link_freq = v4l2_ctrl_new_int_menu(
 		ctrl_hdlr, &tevr_ctrl_ops, V4L2_CID_LINK_FREQ,
 		ARRAY_SIZE(tevr->link_freq_menu) - 1, 0, tevr->link_freq_menu);
-
-	if (tevr->link_freq)
-		tevr->link_freq->flags |= V4L2_CTRL_FLAG_READ_ONLY;
-	else {
-		dev_err(&client->dev, "%s() tevr->link_freq is null.\n",
-			__func__);
+	if (ctrl_hdlr->error) {
+		ret = ctrl_hdlr->error;
+		dev_err(&client->dev, "link_freq ctrls init error (%d)\n", ret);
 		goto error;
 	}
+	tevr->link_freq->flags |= V4L2_CTRL_FLAG_READ_ONLY;
+
+	/* By default, PIXEL_RATE is read only */
+	def = min = max = div_s64(tevr->link_freq_menu[0] * 2 * tevr->data_lanes,
+							  tevr->bpp);
+	tevr->pixel_rate = v4l2_ctrl_new_std(ctrl_hdlr, &tevr_ctrl_ops,
+					     V4L2_CID_PIXEL_RATE, min, max, 1,
+					     def);
+	if (ctrl_hdlr->error) {
+		ret = ctrl_hdlr->error;
+		dev_err(&client->dev, "pixel_rate ctrls init error (%d)\n", ret);
+		goto error;
+	}
+	tevr->pixel_rate->flags |= V4L2_CTRL_FLAG_READ_ONLY;
 
 	v4l2_ctrl_new_std_menu_items(ctrl_hdlr, &tevr_ctrl_ops,
 				     V4L2_CID_TEST_PATTERN,
 				     ARRAY_SIZE(tevr_test_pattern_menu) - 1, 0,
 				     0, tevr_test_pattern_menu);
-
-	ret = cci_read(tevr->regmap, TEVR_REG_TEST_DATA_COLOR_MIN, &val, NULL);
-
-	if (ret) {
-		dev_err(&client->dev,
-			"%s() cci_read() TEVR_REG_TEST_DATA_COLOR_MIN fail. Error code: %d\n",
-			__func__, ret);
+	if (ctrl_hdlr->error) {
+		ret = ctrl_hdlr->error;
+		dev_err(&client->dev, "test_pattern ctrls init error (%d)\n", ret);
 		goto error;
 	}
 
+	ret = cci_read(tevr->regmap, TEVR_REG_TEST_DATA_COLOR_MIN, &val, NULL);
+	if (ret) {
+		dev_err(&client->dev,
+			"%s() read TEVR_REG_TEST_DATA_COLOR_MIN fail. Error code: %d\n",
+			__func__, ret);
+		goto error;
+	}
 	min = val;
 
 	ret = cci_read(tevr->regmap, TEVR_REG_TEST_DATA_COLOR_MAX, &val, NULL);
-
 	if (ret) {
 		dev_err(&client->dev,
-			"%s() cci_read() TEVR_REG_TEST_DATA_COLOR_MIN fail. Error code: %d\n",
+			"%s() read TEVR_REG_TEST_DATA_COLOR_MAX fail. Error code: %d\n",
 			__func__, ret);
 		goto error;
 	}
-
 	max = val;
 
 	for (i = 0; i < ARRAY_SIZE(tevr_test_data_regs); i++) {
 		ret = cci_read(tevr->regmap, tevr_test_data_regs[i], &val,
 			       NULL);
-
 		if (ret) {
 			dev_err(&client->dev,
-				"%s() cci_read() TEVR_REG_TEST_DATA_COLOR_MIN fail. Error code: %d\n",
-				__func__, ret);
+				"%s() read TEVR_REG_TEST_DATA_COLOR[%d] fail. Error code: %d\n",
+				__func__, i, ret);
 			goto error;
 		}
-
 		def = val;
 
 		v4l2_ctrl_new_std(ctrl_hdlr, &tevr_ctrl_ops,
 				  V4L2_CID_TEST_PATTERN_RED + i, min, max, 1,
 				  def);
+		if (ctrl_hdlr->error) {
+			ret = ctrl_hdlr->error;
+			dev_err(&client->dev, "TP_color[%d] ctrls init error (%d)\n",
+					 i, ret);
+			goto error;
+		}
 	}
 
 	tevr->bsl = v4l2_ctrl_new_custom(ctrl_hdlr, &tevr_bsl_mode, NULL);
-
-	if (tevr->bsl == NULL) {
-		dev_err(&client->dev, "%s() tevr->bsl is null.\n", __func__);
+	if (ctrl_hdlr->error) {
+		ret = ctrl_hdlr->error;
+		dev_err(&client->dev, "bsl ctrls init error (%d)\n", ret);
 		goto error;
 	}
 
 	ret = cci_read(tevr->regmap, TEVR_REG_SENSOR_FRAMES_PER_SECOND, &val,
 		       NULL);
-
-	if (ret)
-		goto error;
-
-	tevr_fps.def = val;
-	tevr_fps.max = val;
-
-	tevr->fps = v4l2_ctrl_new_custom(ctrl_hdlr, &tevr_fps, NULL);
-
-	if (tevr->fps) {
-		tevr->fps->default_value = tevr->fps->cur.val = val;
-		tevr->fps->maximum = tevr_fps.max;
-		tevr->fps->minimum = tevr_fps.min;
-	} else {
-		dev_err(&client->dev, "%s() tevr->fps is null.\n", __func__);
+	if (ret) {
+		dev_err(&client->dev,
+			"%s() read TEVR_REG_SENSOR_FRAMES_PER_SECOND fail. Error code: %d\n",
+			__func__, ret);
 		goto error;
 	}
+
+	tevr->fps = v4l2_ctrl_new_custom(ctrl_hdlr, &tevr_fps, NULL);
+	if (ctrl_hdlr->error) {
+		ret = ctrl_hdlr->error;
+		dev_err(&client->dev, "fps ctrls init error (%d)\n", ret);
+		goto error;
+	}
+	tevr->fps->default_value = tevr->fps->cur.val = val;
 
 	ret = v4l2_fwnode_device_parse(&client->dev, &props);
 	if (ret)
@@ -1477,18 +1402,6 @@ static int tevr_init_controls(struct tevr *tevr)
 	return 0;
 
 error:
-	/*
-	* The v4l2_ctrl_new_*() failure paths jump here without touching ret,
-	* so it may still hold the 0 from the last successful cci_read(). Make
-	* sure probe sees a failure instead of finalizing a freed handler.
-	*/
-	if (!ret)
-		ret = ctrl_hdlr->error ?: -EINVAL;
-
-	if (ctrl_hdlr->error)
-		dev_err_probe(&client->dev, ctrl_hdlr->error,
-			      "Control init failed\n");
-
 	v4l2_ctrl_handler_free(ctrl_hdlr);
 	return ret;
 }
