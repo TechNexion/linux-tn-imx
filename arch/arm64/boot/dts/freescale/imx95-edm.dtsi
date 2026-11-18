@@ -106,6 +106,52 @@
 		off-on-delay = <20000>;
 	};
 
+	reg_aqr_stby: regulator-aqr-stby {
+		compatible = "regulator-fixed";
+		regulator-name = "aqr-stby";
+		regulator-min-microvolt = <3300000>;
+		regulator-max-microvolt = <3300000>;
+		gpio = <&tca9555_a21 15 GPIO_ACTIVE_HIGH>;
+		enable-active-high;
+		regulator-boot-on;
+		status = "disabled";
+	};
+
+	reg_aqr_en: regulator-aqr-en {
+		compatible = "regulator-fixed";
+		regulator-name = "aqr-en";
+		regulator-min-microvolt = <3300000>;
+		regulator-max-microvolt = <3300000>;
+		vin-supply = <&reg_aqr_stby>;
+		gpio = <&tca9555_a21 3 GPIO_ACTIVE_HIGH>;
+		enable-active-high;
+		regulator-boot-on;
+		status = "disabled";
+	};
+
+	mdio_gpio: mdio-gpio {
+		compatible = "virtual,mdio-gpio";
+		#size-cells = <0>;
+		#address-cells = <1>;
+		gpios = <&gpio4 14 GPIO_ACTIVE_HIGH>, /* enet2 mdc */
+			<&gpio4 15 GPIO_ACTIVE_HIGH>; /* enet2 mdio */
+		pinctrl-0 = <&pinctrl_enet2_gpio_mdio>;
+		pinctrl-names = "default";
+		status = "disabled";
+
+		mdio_ethphy_som: ethernet-phy-som@1 {
+			reg = <1>;
+			/* RTL8211F on SOM */
+			compatible = "ethernet-phy-ieee802.3-c22";
+			eee-broken-1000t;
+			reset-assert-us = <35000>;
+			reset-deassert-us = <75000>;
+			reset-gpios = <&tca9555_a22 2 GPIO_ACTIVE_LOW>;
+			realtek,aldps-disable;
+			realtek,clkout-disable;
+		};
+	};
+
 	reserved-memory {
 		ranges;
 		#address-cells = <2>;
@@ -227,7 +273,7 @@
 &enetc_port1 {
 	/* RTL8211F on SOM */
 	pinctrl-names = "default";
-	phy-handle = <&ethphy1>;
+	phy-handle = <&ethphy_som>;
 	phy-mode = "rgmii-id";
 	pinctrl-0 = <&pinctrl_enetc1>;
 	status = "okay";
@@ -406,7 +452,7 @@
 	status = "okay";
 
 	/* RTL8211F on SOM */
-	ethphy1: ethernet-phy@1 {
+	ethphy_som: ethernet-phy-som@1 {
 		reg = <1>;
 		compatible = "ethernet-phy-ieee802.3-c22";
 		eee-broken-1000t;
@@ -668,6 +714,19 @@
 };
 
 &scmi_iomuxc {
+	pinctrl_enet2_gpio_mdio: mdiogpiogrp2 {
+		fsl,pins = <
+			IMX95_PAD_ENET2_MDC__GPIO4_IO_BIT14			0x57e
+			IMX95_PAD_ENET2_MDIO__GPIO4_IO_BIT15			0x97e
+		>;
+	};
+	pinctrl_enet1_netc_mdio: emdio1grp1 {
+		fsl,pins = <
+			IMX95_PAD_ENET1_MDC__NETCMIX_TOP_NETC_MDC		0x57e
+			IMX95_PAD_ENET1_MDIO__NETCMIX_TOP_NETC_MDIO		0x97e
+		>;
+	};
+
 	pinctrl_emdio: emdiogrp {
 		fsl,pins = <
 			IMX95_PAD_ENET2_MDC__NETCMIX_TOP_NETC_MDC		0x57e
