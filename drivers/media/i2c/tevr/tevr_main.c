@@ -1238,7 +1238,7 @@ static int tevr_init_controls(struct tevr *tevr)
 		goto error;
 	}
 
-	def = (val /
+	def = div_u64(val,
 	       tevr_sensor_table[tevr->selected_sensor].multiple_of_llpck) -
 	      mode->width;
 	tevr->hblank = v4l2_ctrl_new_std(ctrl_hdlr, &tevr_ctrl_ops,
