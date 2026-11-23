@@ -101,7 +101,7 @@ static const struct reg_default aic3x_reg[] = {
 	{  28, 0x00 }, {  29, 0x00 }, {  30, 0xfe }, {  31, 0x00 },
 	{  32, 0x18 }, {  33, 0x18 }, {  34, 0x00 }, {  35, 0x00 },
 	{  36, 0x00 }, {  37, 0x00 }, {  38, 0x00 }, {  39, 0x00 },
-	{  40, 0x00 }, {  41, 0x00 }, {  42, 0xAC }, {  43, 0x80 },
+	{  40, 0x00 }, {  41, 0x00 }, {  42, 0x00 }, {  43, 0x80 },
 	{  44, 0x80 }, {  45, 0x00 }, {  46, 0x00 }, {  47, 0x00 },
 	{  48, 0x00 }, {  49, 0x00 }, {  50, 0x00 }, {  51, 0x04 },
 	{  52, 0x00 }, {  53, 0x00 }, {  54, 0x00 }, {  55, 0x00 },
@@ -1186,6 +1186,10 @@ static int aic3x_hw_params(struct snd_pcm_substream *substream,
 	}
 
 found:
+	snd_soc_component_write(component, HPOUT_POP_REDUCTION, 0x6C);
+	snd_soc_component_update_bits(component, HPOUT_SC, HPOUT_SC_OCMV_MASK,
+			    aic3x->ocmv << HPOUT_SC_OCMV_SHIFT);
+	msleep(3);
 	snd_soc_component_update_bits(component, AIC3X_PLL_PROGA_REG, PLLP_MASK, pll_p);
 	snd_soc_component_write(component, AIC3X_OVRF_STATUS_AND_PLLR_REG,
 		      pll_r << PLLR_SHIFT);
@@ -1542,6 +1546,12 @@ static int aic3x_init(struct snd_soc_component *component)
 
 	snd_soc_component_write(component, AIC3X_PAGE_SELECT, PAGE0_SELECT);
 	snd_soc_component_write(component, AIC3X_RESET, SOFT_RESET);
+	/* wait soft reset ready */
+	mdelay(10);
+
+	snd_soc_component_write(component, HPOUT_POP_REDUCTION, 0x6C);
+	snd_soc_component_update_bits(component, HPOUT_SC, HPOUT_SC_OCMV_MASK,
+			    aic3x->ocmv << HPOUT_SC_OCMV_SHIFT);
 
 	/* DAC default volume and mute */
 	snd_soc_component_write(component, LDAC_VOL, DEFAULT_VOL | MUTE_ON);
@@ -1685,6 +1695,10 @@ static int aic3x_component_probe(struct snd_soc_component *component)
 
 	aic3x_add_widgets(component);
 
+	/* keep STANDBY mode */
+	snd_soc_dapm_force_enable_pin(snd_soc_component_get_dapm(component), "HPLOUT");
+	snd_soc_dapm_force_enable_pin(snd_soc_component_get_dapm(component), "HPROUT");
+	snd_soc_dapm_sync(snd_soc_component_get_dapm(component));
 	return 0;
 }
 
@@ -1697,8 +1711,10 @@ static const struct snd_soc_component_driver soc_component_dev_aic3x = {
 	.num_dapm_widgets	= ARRAY_SIZE(aic3x_dapm_widgets),
 	.dapm_routes		= intercon,
 	.num_dapm_routes	= ARRAY_SIZE(intercon),
-	.use_pmdown_time	= 1,
+	.use_pmdown_time	= 0,
 	.endianness		= 1,
+	.idle_bias_on = 1,
+	.suspend_bias_off = 0,
 };
 
 static void aic3x_configure_ocmv(struct device *dev, struct aic3x_priv *aic3x)
