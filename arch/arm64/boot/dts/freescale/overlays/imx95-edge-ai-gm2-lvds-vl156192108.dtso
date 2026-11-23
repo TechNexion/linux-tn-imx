@@ -1,0 +1,412 @@
+// SPDX-License-Identifier: (GPL-2.0 OR MIT)
+/*
+ * Copyright 2026 TechNexion Ltd.
+ *
+ * Author: Ray Chang <ray.chang@technexion.com>
+ *
+ */
+
+/dts-v1/;
+/plugin/;
+
+#include <dt-bindings/interrupt-controller/irq.h>
+#include <dt-bindings/gpio/gpio.h>
+
+&{/} {
+	disp_backlight: disp_backlight {
+		compatible = "pwm-backlight";
+		pwms = <&panel_mcu 0 50000 0>;
+		brightness-levels = <0 36 72 108 144 180 216 255>;
+		default-brightness-level = <6>;
+	};
+
+	lvds0_panel {
+		compatible = "vxt,vl156192108", "panel-lvds";
+		data-mapping = "vesa-24";
+		height-mm = <193>;
+		width-mm = <344>;
+		backlight = <&disp_backlight>;
+		power-supply = <&reg_lvds_pwr>;
+
+		panel-timing {
+			clock-frequency = <141860000>;
+			hactive = <1920>;
+			vactive = <1080>;
+			vback-porch = <10>;
+			vfront-porch = <10>;
+			hback-porch = <35>;
+			hfront-porch = <34>;
+			vsync-len = <10>;
+			hsync-len = <35>;
+			de-active = <1>;
+		};
+
+		port {
+			panel_in: endpoint {
+				remote-endpoint = <&max96752_lvds_out>;
+			};
+		};
+	};
+
+	reg_it6264_1v0: regulator-it6264-1v0 {
+		compatible = "regulator-fixed";
+		regulator-name = "it6264-1v0";
+		regulator-min-microvolt = <1000000>;
+		regulator-max-microvolt = <1000000>;
+		regulator-always-on;
+	};
+
+	reg_it6264_3v3: regulator-it6264-3v3 {
+		compatible = "regulator-fixed";
+		regulator-name = "it6264-3v3";
+		regulator-min-microvolt = <3300000>;
+		regulator-max-microvolt = <3300000>;
+		regulator-always-on;
+	};
+
+	reg_lvds_pwr: regulator_lvdsblpwr {
+		compatible = "regulator-fixed";
+		regulator-name = "lvds_bl_en";
+		regulator-min-microvolt = <3300000>;
+		regulator-max-microvolt = <3300000>;
+		gpio = <&panel_mcu 2 GPIO_ACTIVE_HIGH>;
+		enable-active-high;
+	};
+
+	reg_vdd_12v: regulator-vdd-12v {
+		compatible = "regulator-fixed";
+		regulator-name = "reg_vdd_12v";
+		regulator-min-microvolt = <12000000>;
+		regulator-max-microvolt = <12000000>;
+		enable-active-high;
+	};
+};
+
+&displaymix_irqsteer {
+	status = "okay";
+};
+
+&display_pixel_link {
+	status = "okay";
+};
+
+&dpu {
+	status = "okay";
+};
+
+&gpio4 {
+	gpio-line-names =	\
+		"", "", "", "", "", "", "", "",	\
+		"", "", "", "", "", "", "", "MCU_RST",	\
+		"MCU_NMI_b", "", "", "", "", "", "", "",	\
+		"", "", "", "", "", "", "", "";
+};
+
+&ldb {
+	status = "okay";
+
+	channel@0 {
+		#address-cells = <1>;
+		#size-cells = <0>;
+		status = "okay";
+
+		port@1 {
+			reg = <1>;
+
+			lvds0_out: endpoint {
+				remote-endpoint = <&it6264_in_odd>;
+			};
+		};
+	};
+
+	channel@1 {
+		#address-cells = <1>;
+		#size-cells = <0>;
+		status = "okay";
+
+		port@1 {
+			reg = <1>;
+
+			lvds1_out: endpoint {
+				remote-endpoint = <&it6264_in_even>;
+			};
+		};
+	};
+};
+
+&ldb0_phy {
+	status = "okay";
+};
+
+&ldb1_phy {
+	status = "okay";
+};
+
+&lpi2c3 {
+	#address-cells = <1>;
+	#size-cells = <0>;
+	status = "okay";
+
+	ite_bridge: lvds-to-hdmi-bridge@4c {
+		compatible = "ite,it6264";
+		reg = <0x4c>;
+		ivdd10-supply = <&reg_it6264_1v0>;
+		ovdd1833-supply = <&reg_it6264_3v3>;
+		ovdd33-supply = <&reg_it6264_3v3>;
+		tpvcc10-supply = <&reg_it6264_1v0>;
+		tpvcc33-supply = <&reg_it6264_3v3>;
+		tdvdd10-supply = <&reg_it6264_1v0>;
+		tavcc10-supply = <&reg_it6264_1v0>;
+		avcc10-supply = <&reg_it6264_1v0>;
+		avcc33-supply = <&reg_it6264_3v3>;
+		apvcc10-supply = <&reg_it6264_1v0>;
+		apvcc33-supply = <&reg_it6264_3v3>;
+		data-mapping = "jeida-24";
+		#sound-dai-cells = <0>;
+
+		ports {
+			#address-cells = <1>;
+			#size-cells = <0>;
+
+			port@0 {
+				reg = <0>;
+				dual-lvds-odd-pixels;
+
+				it6264_in_odd: endpoint {
+					remote-endpoint = <&lvds0_out>;
+				};
+			};
+
+			port@1 {
+				reg = <1>;
+				dual-lvds-even-pixels;
+
+				it6264_in_even: endpoint {
+					remote-endpoint = <&lvds1_out>;
+				};
+			};
+
+			port@2 {
+				reg = <2>;
+
+				it6264_out2: endpoint {
+					remote-endpoint = <&max96751_hdmi_a_in>;
+				};
+			};
+		};
+	};
+
+	max96751: hdmi_serializer@60 {
+		#address-cells = <1>;
+		#size-cells = <0>;
+
+		compatible = "maxim,max96751";
+		reg = <0x60>;
+		pinctrl-0 = <&pinctrl_gmslrst>;
+		pinctrl-names = "default";
+		v12p0-supply = <&reg_vdd_12v>;
+		status = "okay";
+
+		reset-gpios = <&gpio2 8 GPIO_ACTIVE_LOW>;
+
+		maxim,gmsl-links-types = <2 0>;
+		maxim,gmsl2-link-speed = <6>;
+
+		max96751_hdmi_bridge@0 {
+			reg = <0>;
+
+			compatible = "maxim,max96751-hdmi";
+
+			port {
+				#address-cells = <1>;
+				#size-cells = <0>;
+
+				max96751_hdmi_a_in: endpoint@0 {
+					reg = <0>;
+
+					remote-endpoint = <&it6264_out2>;
+				};
+
+				max96751_video_out: endpoint@1 {
+					reg = <1>;
+
+					remote-endpoint = <&max96752_video_in>;
+				};
+			};
+		};
+
+		gpio-config {
+			#address-cells = <1>;
+			#size-cells = <0>;
+
+			port@1 {
+				#address-cells = <1>;
+				#size-cells = <0>;
+				reg = <1>;
+				maxim,pin_config = <0 0 0>;
+
+				max96751_gpio1: endpoint {
+					remote-endpoint = <&panel_mcu_int>;
+				};
+			};
+
+			port@4 {
+				#address-cells = <1>;
+				#size-cells = <0>;
+				reg = <4>;
+				maxim,pin_config = <1 0 0>;
+
+				max96751_gpio4: endpoint {
+					remote-endpoint = <&panel_mcu_rst>;
+				};
+			};
+
+			port@5 {
+				#address-cells = <1>;
+				#size-cells = <0>;
+				reg = <5>;
+				maxim,pin_config = <1 0 0>;
+
+				max96751_gpio5: endpoint {
+					remote-endpoint = <&panel_mcu_nmi>;
+				};
+			};
+		};
+
+		i2c-mux {
+			#address-cells = <1>;
+			#size-cells = <0>;
+
+			/* gmsl a */
+			i2c@0 {
+				#address-cells = <1>;
+				#size-cells = <0>;
+
+				reg = <0>;
+
+				max96752: hdmi_deserializer@68 {
+					compatible = "maxim,max96752";
+					reg = <0x68>;
+					status = "okay";
+
+					maxim,gmsl2-link-speed = <6>;
+					maxim,reset-on-probe;
+					maxim,reset-link-speed = <3>;
+
+					max96752_lvds_bridge {
+						compatible = "maxim,max96752-lvds";
+
+						data-mapping = "vesa-24";
+						maxim,dual-channel;
+						maxim,oldi-ssr = <2>;
+
+						port {
+							#address-cells = <1>;
+							#size-cells = <0>;
+
+							max96752_video_in: endpoint@0 {
+								reg = <0>;
+
+								remote-endpoint = <&max96751_video_out>;
+							};
+
+							max96752_lvds_out: endpoint@1 {
+								reg = <1>;
+
+								remote-endpoint = <&panel_in>;
+							};
+						};
+					};
+
+					gpio-config {
+						#address-cells = <1>;
+						#size-cells = <0>;
+
+						port@3 {
+							#address-cells = <1>;
+							#size-cells = <0>;
+							reg = <3>;
+							maxim,pin_config = <1 0 0>;
+
+							panel_mcu_int: endpoint {
+								remote-endpoint = <&max96751_gpio1>;
+							};
+						};
+
+						port@4 {
+							#address-cells = <1>;
+							#size-cells = <0>;
+							reg = <4>;
+							maxim,pin_config = <0 0 0>;
+
+							panel_mcu_rst: endpoint {
+								remote-endpoint = <&max96751_gpio4>;
+							};
+						};
+
+						port@a {
+							#address-cells = <1>;
+							#size-cells = <0>;
+							reg = <10>;
+							maxim,pin_config = <0 0 0>;
+
+							panel_mcu_nmi: endpoint {
+								remote-endpoint = <&max96751_gpio5>;
+							};
+						};
+					};
+
+					i2c-gate {
+						#address-cells = <1>;
+						#size-cells = <0>;
+
+						panel_mcu: io-expander@34 {
+							compatible = "technexion,tn-panel-mcu";
+							reg = <0x34>;
+							pinctrl-names = "default";
+							pinctrl-0 = <&pinctrl_panel>;
+							interrupt-parent = <&gpio2>;
+							interrupts = <6 IRQ_TYPE_LEVEL_LOW>;
+							interrupt-controller;
+							#interrupt-cells = <2>;
+							gpio-controller;
+							#gpio-cells = <2>;
+							#pwm-cells = <3>;
+							gpio-line-names = "TOUCH_nRST", "TOUCH_nINT", "BL_EN", "BL_PWM";
+							nmi-gpios = <&gpio4 16 GPIO_ACTIVE_LOW>;
+							reset-gpios = <&gpio4 15 GPIO_ACTIVE_LOW>;
+							tn,reset-assert-us = <200>;
+							tn,reset-pre-assert-us = <12000>;
+							tn,reset-post-assert-us = <1000>;
+						};
+
+						exc81w60: touchscreen@2a {
+							compatible = "eeti,exc80h60";
+							reg = <0x2a>;
+							interrupt-parent = <&panel_mcu>;
+							interrupts = <1 IRQ_TYPE_EDGE_FALLING>;
+							reset-gpios = <&panel_mcu 0 GPIO_ACTIVE_LOW>;
+							status = "okay";
+						};
+
+						imu@6a {
+							compatible = "st,lsm6dso16is";
+							reg = <0x6a>;
+						};
+					};
+				};
+			};
+		};
+	};
+};
+
+&pixel_interleaver {
+	#address-cells = <1>;
+	#size-cells = <0>;
+	status = "okay";
+
+	channel@0 {
+		reg = <0>;
+		status = "okay";
+	};
+};
