@@ -214,6 +214,7 @@
 #define V4L2_CID_USER_TEVR_BASE						(V4L2_CID_USER_BASE + 0x2000)
 #define V4L2_CID_TEVR_BSL_MODE						(V4L2_CID_USER_TEVR_BASE + 0)
 #define V4L2_CID_TEVR_FPS							(V4L2_CID_USER_TEVR_BASE + 1)
+#define V4L2_CID_TEVR_SENSOR_ID						(V4L2_CID_USER_TEVR_BASE + 2)
 
 struct header_info {
 	u8 header_version;
@@ -253,6 +254,7 @@ struct tevr {
 	struct gpio_desc *standby_gpio;
 
 	u16 chip_id;
+	u8 bpp;
 	int data_lanes;
 	u64 *supported_link_freqs;
 	unsigned int nr_supported_link_freqs;
@@ -264,7 +266,6 @@ struct tevr {
 	bool hw_reset_mode;
 	int trigger_mode;
 	int vc_id;
-	u8 bpp; //bits per pixe
 
 	/* V4L2 Controls */
 	struct v4l2_ctrl_handler ctrl_handler;
@@ -278,6 +279,7 @@ struct tevr {
 	struct v4l2_ctrl *pixel_rate;
 	struct v4l2_ctrl *bsl;
 	struct v4l2_ctrl *fps;
+	struct v4l2_ctrl *sensor_id;
 };
 
 static inline struct tevr *to_tevr(struct v4l2_subdev *_sd)
@@ -1095,6 +1097,17 @@ static struct v4l2_ctrl_config tevr_fps = {
 	.def = 60,
 };
 
+static struct v4l2_ctrl_config tevr_sensor_id = {
+	.id = V4L2_CID_TEVR_SENSOR_ID,
+	.name = "Sensor ID",
+	.type = V4L2_CTRL_TYPE_INTEGER,
+	.min = 0x0000,
+	.max = 0x0000,
+	.step = 1,
+	.def = 0x0000,
+	.flags = V4L2_CTRL_FLAG_READ_ONLY,
+};
+
 static int tevr_read_ctrl_range(struct tevr *tevr, u32 reg, u32 max_reg,
 				u32 min_reg, u8 size, u32 mask,
 				s64 *ctrl_def, s64 *ctrl_max,
@@ -1387,6 +1400,15 @@ static int tevr_init_controls(struct tevr *tevr)
 		goto error;
 	}
 	tevr->fps->default_value = tevr->fps->cur.val = val;
+
+	tevr->sensor_id = v4l2_ctrl_new_custom(ctrl_hdlr, &tevr_sensor_id, NULL);
+	if (ctrl_hdlr->error) {
+		ret = ctrl_hdlr->error;
+		dev_err(&client->dev, "bsl ctrls init error (%d)\n", ret);
+		goto error;
+	}
+	tevr->sensor_id->default_value = tevr->sensor_id->maximum =
+		tevr->sensor_id->minimum = tevr->chip_id;
 
 	ret = v4l2_fwnode_device_parse(&client->dev, &props);
 	if (ret)
