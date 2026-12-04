@@ -77,6 +77,7 @@ dtbo-$(CONFIG_ARCH_MXC) += imx95-edm-evm-mipi2hdmi-adv7535.dtbo imx95-edm-evm-lv
 			   imx95-edm-evm-tevr-csi0.dtbo imx95-edm-evm-tevr-csi1.dtbo \
 			   imx95-edm-evm-tevr-csi0-2lane.dtbo imx95-edm-evm-tevr-csi1-2lane.dtbo \
 			   imx95-edm-evm-fusion.dtbo \
+			   imx95-edm-evm-vls-ipcam-gm2-ext-fsync-csi1.dtbo \
 			   imx95-edm-evm-vls-gm2-csi0.dtbo imx95-edm-evm-vls-gm2-csi1.dtbo \
 			   imx95-edm-evm-vls-gm2-ext-fsync-csi0.dtbo imx95-edm-evm-vls-gm2-ext-fsync-csi1.dtbo \
 			   imx95-edm-evm-vls-gm2-int-fsync-csi0.dtbo imx95-edm-evm-vls-gm2-int-fsync-csi1.dtbo \
