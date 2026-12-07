@@ -289,24 +289,35 @@ static struct sn65dsi83 *bridge_to_sn65dsi83(struct drm_bridge *bridge)
 	return container_of(bridge, struct sn65dsi83, bridge);
 }
 
+static int sn65dsi83_host_attach(struct sn65dsi83 *ctx);
+static void sn65dsi83_late_host_detach(struct sn65dsi83 *ctx);
+
 static int sn65dsi83_attach(struct drm_bridge *bridge,
 			    struct drm_encoder *encoder,
 			    enum drm_bridge_attach_flags flags)
 {
 	struct sn65dsi83 *ctx = bridge_to_sn65dsi83(bridge);
+	int ret;
 
-	return drm_bridge_attach(encoder, ctx->panel_bridge,
-				 &ctx->bridge, flags);
+	ret = sn65dsi83_host_attach(ctx);
+	if (ret)
+		return ret;
+
+	ret = drm_bridge_attach(encoder, ctx->panel_bridge, &ctx->bridge, flags);
+	if (ret) {
+		sn65dsi83_late_host_detach(ctx);
+
+		return ret;
+	}
+
+	return 0;
 }
 
 static void sn65dsi83_detach(struct drm_bridge *bridge)
 {
 	struct sn65dsi83 *ctx = bridge_to_sn65dsi83(bridge);
 
-	if (!ctx->dsi)
-		return;
-
-	ctx->dsi = NULL;
+	sn65dsi83_late_host_detach(ctx);
 }
 
 static u8 sn65dsi83_get_lvds_range(struct sn65dsi83 *ctx,
@@ -471,6 +482,42 @@ static void sn65dsi83_monitor_stop(struct sn65dsi83 *ctx)
 	cancel_delayed_work_sync(&ctx->monitor_work);
 }
 
+static int sn65dsi83_enable_pll(struct sn65dsi83 *ctx)
+{
+	unsigned int pval;
+	int ret;
+
+	/* Enable PLL */
+	ret = regmap_write(ctx->regmap, REG_RC_PLL_EN, REG_RC_PLL_EN_PLL_EN);
+	if (ret)
+		return ret;
+
+	usleep_range(3000, 4000);
+
+	ret = regmap_read_poll_timeout(ctx->regmap, REG_RC_LVDS_PLL, pval,
+				       pval & REG_RC_LVDS_PLL_PLL_EN_STAT,
+				       1000, 100000);
+	if (ret) {
+		dev_err(ctx->dev, "failed to lock PLL, ret=%d\n", ret);
+		regmap_write(ctx->regmap, REG_RC_PLL_EN, 0x00);
+		return ret;
+	}
+
+	dev_dbg(ctx->dev, "SN65 PLL locked, status=0x%02x\n", pval);
+
+	/* Trigger reset after CSR register update */
+	ret = regmap_write(ctx->regmap, REG_RC_RESET, REG_RC_RESET_SOFT_RESET);
+	if (ret) {
+		regmap_write(ctx->regmap, REG_RC_PLL_EN, 0x00);
+		return ret;
+	}
+
+	/* Wait for 10ms after soft reset as specified in datasheet */
+	usleep_range(10000, 12000);
+
+	return 0;
+}
+
 static void sn65dsi83_atomic_pre_enable(struct drm_bridge *bridge,
 					struct drm_atomic_state *state)
 {
@@ -479,11 +526,11 @@ static void sn65dsi83_atomic_pre_enable(struct drm_bridge *bridge,
 	const struct drm_bridge_state *bridge_state;
 	const struct drm_crtc_state *crtc_state;
 	const struct drm_display_mode *mode;
+	const struct drm_display_mode *polarity_mode;
 	struct drm_connector *connector;
 	struct drm_crtc *crtc;
 	bool lvds_format_24bpp;
 	bool lvds_format_jeida;
-	unsigned int pval;
 	__le16 le16val;
 	u16 val;
 	int ret;
@@ -537,6 +584,7 @@ static void sn65dsi83_atomic_pre_enable(struct drm_bridge *bridge,
 	crtc = drm_atomic_get_new_connector_state(state, connector)->crtc;
 	crtc_state = drm_atomic_get_new_crtc_state(state, crtc);
 	mode = &crtc_state->adjusted_mode;
+	polarity_mode = &crtc_state->mode;
 
 	/* Clear reset, disable PLL */
 	regmap_write(ctx->regmap, REG_RC_RESET, 0x00);
@@ -561,9 +609,9 @@ static void sn65dsi83_atomic_pre_enable(struct drm_bridge *bridge,
 	regmap_write(ctx->regmap, REG_DSI_EQ, 0x00);
 
 	/* Set up sync signal polarity. */
-	val = (mode->flags & DRM_MODE_FLAG_NHSYNC ?
+	val = (polarity_mode->flags & DRM_MODE_FLAG_NHSYNC ?
 	       REG_LVDS_FMT_HS_NEG_POLARITY : 0) |
-	      (mode->flags & DRM_MODE_FLAG_NVSYNC ?
+	      (polarity_mode->flags & DRM_MODE_FLAG_NVSYNC ?
 	       REG_LVDS_FMT_VS_NEG_POLARITY : 0);
 	val |= bridge_state->output_bus_cfg.flags & DRM_BUS_FLAG_DE_LOW ?
 	       REG_LVDS_FMT_DE_NEG_POLARITY : 0;
@@ -624,24 +672,6 @@ static void sn65dsi83_atomic_pre_enable(struct drm_bridge *bridge,
 		     mode->vsync_start - mode->vdisplay);
 	regmap_write(ctx->regmap, REG_VID_CHA_TEST_PATTERN, 0x00);
 
-	/* Enable PLL */
-	regmap_write(ctx->regmap, REG_RC_PLL_EN, REG_RC_PLL_EN_PLL_EN);
-	usleep_range(3000, 4000);
-	ret = regmap_read_poll_timeout(ctx->regmap, REG_RC_LVDS_PLL, pval,
-				       pval & REG_RC_LVDS_PLL_PLL_EN_STAT,
-				       1000, 100000);
-	if (ret) {
-		dev_err(ctx->dev, "failed to lock PLL, ret=%i\n", ret);
-		/* On failure, disable PLL again and exit. */
-		regmap_write(ctx->regmap, REG_RC_PLL_EN, 0x00);
-		return;
-	}
-
-	/* Trigger reset after CSR register update. */
-	regmap_write(ctx->regmap, REG_RC_RESET, REG_RC_RESET_SOFT_RESET);
-
-	/* Wait for 10ms after soft reset as specified in datasheet */
-	usleep_range(10000, 12000);
 }
 
 static void sn65dsi83_atomic_enable(struct drm_bridge *bridge,
@@ -649,6 +679,11 @@ static void sn65dsi83_atomic_enable(struct drm_bridge *bridge,
 {
 	struct sn65dsi83 *ctx = bridge_to_sn65dsi83(bridge);
 	unsigned int pval;
+	int ret;
+
+	ret = sn65dsi83_enable_pll(ctx);
+	if (ret)
+		return;
 
 	/* Clear all errors that got asserted during initialization. */
 	regmap_read(ctx->regmap, REG_IRQ_STAT, &pval);
@@ -912,26 +947,45 @@ static int sn65dsi83_host_attach(struct sn65dsi83 *ctx)
 	if (dsi_lanes < 0)
 		return dsi_lanes;
 
-	dsi = devm_mipi_dsi_device_register_full(dev, host, &info);
+	dsi = mipi_dsi_device_register_full(host, &info);
+
 	if (IS_ERR(dsi))
 		return dev_err_probe(dev, PTR_ERR(dsi),
 				     "failed to create dsi device\n");
 
-	ctx->dsi = dsi;
-
 	dsi->lanes = dsi_lanes;
 	dsi->format = MIPI_DSI_FMT_RGB888;
-	dsi->mode_flags = MIPI_DSI_MODE_VIDEO | MIPI_DSI_MODE_VIDEO_BURST |
-			  MIPI_DSI_MODE_VIDEO_NO_HFP | MIPI_DSI_MODE_VIDEO_NO_HBP |
-			  MIPI_DSI_MODE_VIDEO_NO_HSA | MIPI_DSI_MODE_NO_EOT_PACKET;
 
-	ret = devm_mipi_dsi_attach(dev, dsi);
+	dsi->mode_flags = MIPI_DSI_MODE_VIDEO |
+				MIPI_DSI_MODE_VIDEO_SYNC_PULSE;
+
+	dev_dbg(ctx->dev, "DSI lanes=%u, format=%u, mode_flags=0x%lx\n",
+		dsi->lanes, dsi->format, dsi->mode_flags);
+
+	ret = mipi_dsi_attach(dsi);
+
 	if (ret < 0) {
-		dev_err(dev, "failed to attach dsi to host: %d\n", ret);
-		return ret;
+		mipi_dsi_device_unregister(dsi);
+
+		return dev_err_probe(dev, ret, "failed to attach dsi to host\n");
 	}
 
+	ctx->dsi = dsi;
+
 	return 0;
+}
+
+static void sn65dsi83_late_host_detach(struct sn65dsi83 *ctx)
+{
+	struct mipi_dsi_device *dsi = ctx->dsi;
+
+	if (!dsi)
+		return;
+
+	ctx->dsi = NULL;
+
+	mipi_dsi_detach(dsi);
+	mipi_dsi_device_unregister(dsi);
 }
 
 static irqreturn_t sn65dsi83_irq(int irq, void *data)
@@ -995,19 +1049,10 @@ static int sn65dsi83_probe(struct i2c_client *client)
 	ctx->bridge.of_node = dev->of_node;
 	ctx->bridge.pre_enable_prev_first = true;
 	ctx->bridge.type = DRM_MODE_CONNECTOR_LVDS;
+
 	drm_bridge_add(&ctx->bridge);
 
-	ret = sn65dsi83_host_attach(ctx);
-	if (ret) {
-		dev_err_probe(dev, ret, "failed to attach DSI host\n");
-		goto err_remove_bridge;
-	}
-
 	return 0;
-
-err_remove_bridge:
-	drm_bridge_remove(&ctx->bridge);
-	return ret;
 }
 
 static void sn65dsi83_remove(struct i2c_client *client)
