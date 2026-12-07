@@ -16,7 +16,7 @@
 	model = "TechNexion MESOS-V1600";
 
 	aliases {
-		ethernet0 = &enetc_port0;
+		ethernet0 = &enetc_port2;
 		mmc0 = &usdhc1;
 		rtc0 = &scmi_bbm;
 		serial0 = &lpuart1;
@@ -74,6 +74,29 @@
 		regulator-max-microvolt = <1800000>;
 		regulator-min-microvolt = <1800000>;
 		regulator-name = "vref_1v8";
+	};
+
+	reg_aqr_stby: regulator-aqr-stby {
+		compatible = "regulator-fixed";
+		pinctrl-names = "default";
+		pinctrl-0 = <&pinctrl_eth_phy_stby>;
+		regulator-name = "aqr-stby";
+		regulator-min-microvolt = <3300000>;
+		regulator-max-microvolt = <3300000>;
+		gpio = <&gpio4 15 GPIO_ACTIVE_HIGH>;
+		enable-active-high;
+	};
+
+	reg_aqr_en: regulator-aqr-en {
+		compatible = "regulator-fixed";
+		pinctrl-names = "default";
+		pinctrl-0 = <&pinctrl_eth_phy_en>;
+		regulator-name = "aqr-en";
+		regulator-min-microvolt = <3300000>;
+		regulator-max-microvolt = <3300000>;
+		vin-supply = <&reg_aqr_stby>;
+		gpio = <&gpio4 20 GPIO_ACTIVE_HIGH>;
+		enable-active-high;
 	};
 
 	reserved-memory {
@@ -299,6 +322,26 @@
 	status = "okay";
 };
 
+&enetc_port2 {
+	phy-handle = <&ethphy0>;
+	phy-mode = "10gbase-r";
+	managed = "in-band-status";
+	nvmem-cells = <&eth_mac0>;
+	status = "okay";
+};
+
+&netc_emdio {
+	pinctrl-names = "default";
+	pinctrl-0 = <&pinctrl_emdio>;
+	phy-supply = <&reg_aqr_en>;
+	status = "okay";
+
+	ethphy0: ethernet-phy@8 {
+		compatible = "ethernet-phy-ieee802.3-c45";
+		reg = <8>;
+	};
+};
+
 &netc_timer {
 	status = "okay";
 };
@@ -408,6 +451,18 @@
 		fsl,pins = <
 			IMX95_PAD_ENET1_MDC__NETCMIX_TOP_NETC_MDC		0x50e
 			IMX95_PAD_ENET1_MDIO__NETCMIX_TOP_NETC_MDIO		0x90e
+		>;
+	};
+
+	pinctrl_eth_phy_en: ethphyengrp {
+		fsl,pins = <
+			IMX95_PAD_ENET2_TX_CTL__GPIO4_IO_BIT20			0x31e
+		>;
+	};
+
+	pinctrl_eth_phy_stby: ethphystbygrp {
+		fsl,pins = <
+			IMX95_PAD_ENET2_MDIO__GPIO4_IO_BIT15			0x31e
 		>;
 	};
 
