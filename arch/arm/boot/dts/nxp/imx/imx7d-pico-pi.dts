@@ -17,4 +17,36 @@
 / {
 	model = "TechNexion PICO-IMX7D and PI baseboard";
 	compatible = "fsl,pico-imx7d", "fsl,imx7d";
+
+	wifi-pwr-on {
+		compatible = "regulator-fixed";
+		regulator-name = "wifi_pwr_on";
+		regulator-min-microvolt = <3300000>;
+		regulator-max-microvolt = <3300000>;
+		pinctrl-names = "default";
+		pinctrl-0 = <&pinctrl_wifi_pwr_on>;
+		gpio = <&gpio2 29 GPIO_ACTIVE_HIGH>;
+		enable-active-high;
+		regulator-always-on;
+	};
 };
+
+&reg_wlreg_on {
+	regulator-always-on;
+};
+
+&pinctrl_reg_wlreg_on {
+	fsl,pins = <
+		MX7D_PAD_ECSPI1_SCLK__GPIO4_IO16	0x59
+		MX7D_PAD_ECSPI1_SS0__GPIO4_IO19	0x59
+	>;
+};
+
+&iomuxc {
+	pinctrl_wifi_pwr_on: wifi-pwr-on-grp {
+		fsl,pins = <
+			MX7D_PAD_EPDC_BDR1__GPIO2_IO29	0x59
+		>;
+	};
+};
+
