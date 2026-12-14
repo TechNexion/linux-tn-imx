@@ -146,6 +146,7 @@ struct edt_ft5x06_ts_data {
 	enum edt_ver version;
 	unsigned int crc_errors;
 	unsigned int header_errors;
+	bool skip_hibernate;
 };
 
 struct edt_i2c_chip_data {
@@ -1236,6 +1237,10 @@ static int edt_ft5x06_ts_probe(struct i2c_client *client)
 		return error;
 	}
 
+	tsdata->skip_hibernate =
+		device_property_read_bool(&client->dev,
+					"technexion,skip-hibernate");
+
 	tsdata->wake_gpio = devm_gpiod_get_optional(&client->dev,
 						    "wake", GPIOD_OUT_LOW);
 	if (IS_ERR(tsdata->wake_gpio)) {
@@ -1390,10 +1395,13 @@ static int edt_ft5x06_ts_suspend(struct device *dev)
 		return 0;
 
 	/* Enter hibernate mode. */
-	ret = regmap_write(tsdata->regmap, PMOD_REGISTER_OPMODE,
-			   PMOD_REGISTER_HIBERNATE);
-	if (ret)
-		dev_warn(dev, "Failed to set hibernate mode\n");
+	if (tsdata->suspend_mode == EDT_PMODE_HIBERNATE||
+		!tsdata->skip_hibernate) {
+		ret = regmap_write(tsdata->regmap, PMOD_REGISTER_OPMODE,
+				   PMOD_REGISTER_HIBERNATE);
+		if (ret)
+			dev_warn(dev, "Failed to set hibernate mode\n");
+	}
 
 	if (tsdata->suspend_mode == EDT_PMODE_HIBERNATE)
 		return 0;

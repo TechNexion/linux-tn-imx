@@ -67,6 +67,9 @@
 		interrupt-parent = <&gpio4>;
 		interrupts = <15 IRQ_TYPE_EDGE_FALLING>;
 		reset-gpios = <&pca9554 1 GPIO_ACTIVE_LOW>;
+
+		technexion,skip-hibernate;
+
 		touchscreen-size-x = <720>;
 		touchscreen-size-y = <1280>;
 		status="okay";
