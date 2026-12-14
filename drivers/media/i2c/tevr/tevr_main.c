@@ -494,6 +494,9 @@ static int tevr_start_streaming(struct tevr *tevr,
 	if (ret)
 		return ret;
 
+	/* wait for MCU before streaming */
+	msleep(200);
+
 	/* Apply format and crop settings. */
 	ret = tevr_set_framefmt(tevr, state);
 	if (ret) {
