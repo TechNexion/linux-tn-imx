@@ -473,6 +473,11 @@ static int tevr_start_streaming(struct tevr *tevr,
 			 .res_list[tevr->selected_mode];
 	int ret;
 
+	ret = cci_write(tevr->regmap, TEVR_REG_SENSOR_BINNING_CONFIGURATION,
+			TEVR_SENSOR_BINNING_NORMAL, NULL);
+	if (ret)
+		return ret;
+
 	/* MCU applies the window and offsets for this size and binning. */
 	ret = cci_write(tevr->regmap, TEVR_REG_SENSOR_X_OUTPUT_SIZE,
 			mode->width, NULL);
