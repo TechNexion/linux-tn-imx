@@ -751,7 +751,7 @@
 		>;
 	};
 
-	pinctrl_typec_hd3ss3220_irq: typechd3ss3220irqgrp {
+	pinctrl_tusb320_irq: tusb320_irqgrp {
 		fsl,pins = <
 			MX93_PAD_ENET2_MDC__GPIO4_IO14		0x31e
 		>;
