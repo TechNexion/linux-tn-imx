@@ -284,6 +284,7 @@
 		reg = <0x25>;
 		compatible = "nxp,pca9450a";
 		/* PMIC PCA9450 PMIC_nINT */
+		pinctrl-names = "default";
 		pinctrl-0 = <&pinctrl_pmic>;
 		interrupt-parent = <&gpio3>;
 		interrupts = <7 IRQ_TYPE_LEVEL_LOW>;
