@@ -2124,7 +2124,9 @@ static int max_des_update_streams(struct v4l2_subdev *sd,
 	struct max_des_mode_context mode_context = { 0 };
 	struct max_des *des = priv->des;
 	unsigned int num_pads = max_des_num_pads(des);
+	bool was_active = des->active;
 	u64 *streams_masks;
+	unsigned int i;
 	int ret;
 
 	ret = max_des_populate_remap_context(priv, &context, state);
@@ -2189,6 +2191,24 @@ static int max_des_update_streams(struct v4l2_subdev *sd,
 						     updated_streams_mask, enable);
 		if (ret)
 			goto err_revert_active_enable;
+	}
+
+	/*
+	 * Starting the first stream starts the clock on every PHY. A receiver
+	 * on another PHY that starts later misses the clock start and gets no
+	 * frames. When a PHY starts streaming while another PHY is already
+	 * streaming, restart it so its receiver sees the clock start.
+	 */
+	if (was_active) {
+		for (i = 0; i < des->info->num_phys; i++) {
+			struct max_des_phy *phy = &des->phys[i];
+			u32 phy_pad = max_des_phy_to_pad(des, phy);
+
+			if (streams_masks[phy_pad] && !priv->streams_masks[phy_pad]) {
+				des->ops->set_phy_enable(des, phy, false);
+				des->ops->set_phy_enable(des, phy, true);
+			}
+		}
 	}
 
 	devm_kfree(priv->dev, priv->streams_masks);
