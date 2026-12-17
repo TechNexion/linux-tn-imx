@@ -1149,6 +1149,22 @@ imx95-19x19-evk-isp-adv7535-tevr-dtbs := imx95-19x19-evk.dtb \
 				       imx95-19x19-evk-tevr-tev-nxp.dtbo
 dtb-$(CONFIG_ARCH_MXC) += imx95-19x19-evk-isp-adv7535-tevr.dtb
 
+imx95-19x19-evk-vls-gm2-dtbs := imx95-19x19-evk.dtb imx95-19x19-evk-vls-gm2.dtbo
+dtb-$(CONFIG_ARCH_MXC) += imx95-19x19-evk-vls-gm2.dtb
+
+imx95-19x19-evk-vls-gm2-dual-dtbs := imx95-19x19-evk.dtb imx95-19x19-evk-vls-gm2-dual.dtbo
+dtb-$(CONFIG_ARCH_MXC) += imx95-19x19-evk-vls-gm2-dual.dtb
+
+imx95-19x19-evk-adv7535-vls-gm2-dtbs := imx95-19x19-evk.dtb \
+				       imx95-19x19-evk-adv7535.dtbo \
+				       imx95-19x19-evk-vls-gm2.dtbo
+dtb-$(CONFIG_ARCH_MXC) += imx95-19x19-evk-adv7535-vls-gm2.dtb
+
+imx95-19x19-evk-vls-gm2-dual-isp-it6263-lvds0-dtbs := imx95-19x19-evk.dtb \
+						 imx95-19x19-evk-vls-gm2-dual.dtbo \
+						 imx95-19x19-evk-it6263-lvds0.dtbo
+dtb-$(CONFIG_ARCH_MXC) += imx95-19x19-evk-vls-gm2-dual-isp-it6263-lvds0.dtb
+
 imx95-19x19-evk-rm692c9-dtbs := imx95-19x19-evk.dtb imx95-19x19-evk-rm692c9.dtbo
 dtb-$(CONFIG_ARCH_MXC) += imx95-19x19-evk-rm692c9.dtb
 
