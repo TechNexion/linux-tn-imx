@@ -23,6 +23,7 @@ struct max_des_remap {
 
 struct max_des_link {
 	unsigned int index;
+	unsigned int default_phy_id;
 	bool enabled;
 	enum max_serdes_gmsl_version version;
 	struct max_serdes_i2c_xlate ser_xlate;
@@ -86,6 +87,7 @@ struct max_des_info {
 	bool use_atr;
 	bool needs_single_link_version;
 	bool needs_unique_stream_id;
+	bool supports_link_phy_id;
 
 	struct max_serdes_phys_configs phys_configs;
 	struct max_serdes_tpg_entries tpg_entries;

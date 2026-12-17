@@ -1111,9 +1111,7 @@ static int max_des_set_pipes_phy(struct max_des_priv *priv,
 		phy_id = find_first_bit(&context->pipe_phy_masks[pipe->index],
 					des->info->num_phys);
 
-		if (priv->unused_phy &&
-		    (context->mode != MAX_SERDES_GMSL_TUNNEL_MODE ||
-		     phy_id == des->info->num_phys))
+		if (priv->unused_phy && phy_id == des->info->num_phys)
 			phy_id = priv->unused_phy->index;
 
 		dev_dbg(priv->dev, "pipe index [%d], phy id [%d]\n",
@@ -3011,7 +3009,7 @@ static int max_des_init_state(struct v4l2_subdev *sd,
 	struct max_des_priv *priv = v4l2_get_subdevdata(sd);
 	struct max_des *des = priv->des;
 	struct max_des_phy *phy = NULL;
-	unsigned int stream = 0;
+	unsigned int streams[MAX_DES_NUM_PHYS] = { 0 };
 	unsigned int i;
 
 	for (i = 0; i < des->info->num_phys; i++) {
@@ -3026,26 +3024,25 @@ static int max_des_init_state(struct v4l2_subdev *sd,
 
 	for (i = 0; i < des->info->num_links; i++) {
 		struct max_des_link *link = &des->links[i];
+		struct max_des_phy *output = phy;
 
 		if (!link->enabled)
 			continue;
 
+		if (des->info->supports_link_phy_id)
+			output = &des->phys[link->default_phy_id];
+
 		routing.routes[routing.num_routes++] = (struct v4l2_subdev_route) {
 			.sink_pad = max_des_link_to_pad(des, link),
 			.sink_stream = 0,
-			.source_pad = max_des_phy_to_pad(des, phy),
-			.source_stream = stream,
+			.source_pad = max_des_phy_to_pad(des, output),
+			.source_stream = streams[output->index]++,
 			.flags = V4L2_SUBDEV_ROUTE_FL_ACTIVE,
 		};
-		stream++;
 
-		/*
-		 * The Streams API is an experimental feature.
-		 * If multiple routes are provided here, userspace will not be
-		 * able to configure them unless the Streams API is enabled.
-		 * Provide a single route until it is enabled.
-		 */
-		break;
+		/* Keep the single-route default for other deserializers. */
+		if (!des->info->supports_link_phy_id)
+			break;
 	}
 
 	return __max_des_set_routing(sd, state, &routing);
@@ -3381,6 +3378,35 @@ err_rollback:
 	return ret;
 }
 
+static int max_des_parse_link_phy_id(struct max_des_priv *priv,
+				      struct max_des_link *link,
+				      struct fwnode_handle *endpoint)
+{
+	struct max_des *des = priv->des;
+	struct fwnode_handle *port;
+	u32 phy_id = 0;
+	int ret = 0;
+
+	if (!des->info->supports_link_phy_id)
+		return 0;
+
+	port = fwnode_get_parent(endpoint);
+	if (!port)
+		return -EINVAL;
+
+	if (fwnode_property_present(port, "maxim,phy-id"))
+		ret = fwnode_property_read_u32(port, "maxim,phy-id", &phy_id);
+	fwnode_handle_put(port);
+
+	if (ret || phy_id >= des->info->num_phys || !des->phys[phy_id].enabled)
+		return dev_err_probe(priv->dev, ret ?: -EINVAL,
+				     "Invalid output PHY %u for GMSL port %u\n",
+				     phy_id, link->index);
+
+	link->default_phy_id = phy_id;
+	return 0;
+}
+
 static int max_des_parse_sink_dt_endpoint(struct max_des_priv *priv,
 					  struct max_des_link *link,
 					  struct max_serdes_source *source,
@@ -3396,6 +3422,12 @@ static int max_des_parse_sink_dt_endpoint(struct max_des_priv *priv,
 	ep = fwnode_graph_get_endpoint_by_id(fwnode, pad, 0, 0);
 	if (!ep)
 		return 0;
+
+	ret = max_des_parse_link_phy_id(priv, link, ep);
+	if (ret) {
+		fwnode_handle_put(ep);
+		return ret;
+	}
 
 	source->ep_fwnode = fwnode_graph_get_remote_endpoint(ep);
 	fwnode_handle_put(ep);

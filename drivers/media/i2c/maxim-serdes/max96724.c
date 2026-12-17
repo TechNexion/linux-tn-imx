@@ -373,6 +373,7 @@ struct max96724_chip_info {
 	unsigned int versions;
 	unsigned int modes;
 	bool supports_pipe_stream_autoselect;
+	bool supports_link_phy_id;
 	unsigned int num_pipes;
 
 	int (*set_pipe_phy)(struct max_des *des, struct max_des_pipe *pipe,
@@ -2205,6 +2206,7 @@ static const struct max96724_chip_info max96724_info = {
 	.set_pipe_phy = max96724_set_pipe_phy,
 	.set_pipe_tunnel_phy = max96724_set_pipe_tunnel_phy,
 	.supports_pipe_stream_autoselect = true,
+	.supports_link_phy_id = true,
 	.num_pipes = 4,
 };
 
@@ -2216,6 +2218,7 @@ static const struct max96724_chip_info max96724f_info = {
 	.set_pipe_phy = max96724_set_pipe_phy,
 	.set_pipe_tunnel_phy = max96724_set_pipe_tunnel_phy,
 	.supports_pipe_stream_autoselect = true,
+	.supports_link_phy_id = true,
 	.num_pipes = 4,
 };
 
@@ -2404,6 +2407,7 @@ static int max96724_probe(struct i2c_client *client)
 	info->versions = priv->info->versions;
 	info->modes = priv->info->modes;
 	info->num_pipes = priv->info->num_pipes;
+	info->supports_link_phy_id = priv->info->supports_link_phy_id;
 	priv->des.info = info;
 
 	*ops = max96724_des_ops;
