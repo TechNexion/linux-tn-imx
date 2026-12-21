@@ -155,6 +155,8 @@
 #define TEVR_REG_TEST_DATA_COLOR_MAX				CCI_REG16(0x603C)
 #define TEVR_REG_TEST_DATA_COLOR_MIN				CCI_REG16(0x603E)
 #define TEVR_REG_IMAGE_MODES						CCI_REG16(0x6040)
+#define TEVR_IMAGE_MODE_NORMAL						0U
+#define TEVR_IMAGE_MODE_LI_HDR						1U
 #define TEVR_REG_TRIGGER_MODES						CCI_REG16(0x6042)
 #define TEVR_REG_MIPI_DATA_RATE						CCI_REG16(0x6044)
 #define TEVR_REG_DIGITAL_GAIN_GREENR				CCI_REG16(0x6046)
@@ -239,9 +241,27 @@ struct header_info {
 	u16 total_checksum;
 } __attribute__((packed));
 
+/*
+ * Source pad 0 carries stream 0 (image, long exposure T1 in LI-HDR) and
+ * stream 1 (LI-HDR short exposure T2, virtual channel 1) from internal pads.
+ */
+enum tevr_pads {
+	TEVR_PAD_SRC,
+	TEVR_PAD_IMG,
+	TEVR_PAD_IMG_SHORT,
+	TEVR_PAD_NUM,
+};
+
+enum tevr_streams {
+	TEVR_STREAM_IMG,
+	TEVR_STREAM_IMG_SHORT,
+	TEVR_STREAM_NUM,
+};
+
 struct tevr {
 	struct v4l2_subdev sd;
-	struct media_pad pad;
+	struct media_pad pads[TEVR_PAD_NUM];
+	u64 enabled_streams;
 	struct v4l2_mbus_framefmt fmt;
 	/* Immutable snapshot, published only after a complete probe-time read. */
 	u8 *dtp_blob;
@@ -464,6 +484,18 @@ static int tevr_configure_lanes(struct tevr *tevr)
 			 lane_mode, NULL);
 }
 
+/* LI-HDR when the short exposure stream is routed */
+static bool tevr_li_hdr(struct v4l2_subdev_state *state)
+{
+	struct v4l2_subdev_route *route;
+
+	for_each_active_route(&state->routing, route)
+		if (route->source_stream == TEVR_STREAM_IMG_SHORT)
+			return true;
+
+	return false;
+}
+
 static int tevr_start_streaming(struct tevr *tevr,
 				struct v4l2_subdev_state *state)
 {
@@ -472,6 +504,13 @@ static int tevr_start_streaming(struct tevr *tevr,
 		&tevr_sensor_table[tevr->selected_sensor]
 			 .res_list[tevr->selected_mode];
 	int ret;
+
+	/* turn LI-HDR on or off; before the size writes */
+	ret = cci_write(tevr->regmap, TEVR_REG_IMAGE_MODES,
+			tevr_li_hdr(state) ? TEVR_IMAGE_MODE_LI_HDR :
+					     TEVR_IMAGE_MODE_NORMAL, NULL);
+	if (ret)
+		return ret;
 
 	ret = cci_write(tevr->regmap, TEVR_REG_SENSOR_BINNING_CONFIGURATION,
 			TEVR_SENSOR_BINNING_NORMAL, NULL);
@@ -540,22 +579,41 @@ static void tevr_stop_streaming(struct tevr *tevr)
 	__v4l2_ctrl_grab(tevr->hflip, false);
 }
 
-static int tevr_set_stream(struct v4l2_subdev *sd, int enable)
+static int tevr_enable_streams(struct v4l2_subdev *sd,
+			       struct v4l2_subdev_state *state, u32 pad,
+			       u64 streams_mask)
 {
 	struct tevr *tevr = to_tevr(sd);
-	struct v4l2_subdev_state *state;
-	int ret = 0;
+	int ret;
 
-	dev_dbg(sd->dev, "%s() enable [%x]\n", __func__, enable);
-	state = v4l2_subdev_lock_and_get_active_state(sd);
+	dev_dbg(sd->dev, "%s() streams [%llx]\n", __func__, streams_mask);
 
-	if (enable)
+	/* the sensor sends all routed streams at once */
+	if (!tevr->enabled_streams) {
 		ret = tevr_start_streaming(tevr, state);
-	else
-		tevr_stop_streaming(tevr);
+		if (ret)
+			return ret;
+	}
+	tevr->enabled_streams |= streams_mask;
 
-	v4l2_subdev_unlock_state(state);
-	return ret;
+	return 0;
+}
+
+static int tevr_disable_streams(struct v4l2_subdev *sd,
+				struct v4l2_subdev_state *state, u32 pad,
+				u64 streams_mask)
+{
+	struct tevr *tevr = to_tevr(sd);
+
+	dev_dbg(sd->dev, "%s() streams [%llx]\n", __func__, streams_mask);
+
+	/* the sensor stops all routed streams at once */
+	if (tevr->enabled_streams) {
+		tevr_stop_streaming(tevr);
+		tevr->enabled_streams = 0;
+	}
+
+	return 0;
 }
 
 static int tevr_enum_mbus_code(struct v4l2_subdev *sd,
@@ -586,7 +644,7 @@ static int tevr_enum_frame_size(struct v4l2_subdev *sd,
 		&tevr_sensor_table[tevr->selected_sensor];
 	u32 code;
 
-	if ((fse->pad != 0) || (fse->index >= sensor->res_list_size))
+	if (fse->index >= sensor->res_list_size)
 		return -EINVAL;
 
 	code = tevr_get_format_code(tevr, fse->code);
@@ -617,9 +675,6 @@ static int tevr_enum_frame_interval(struct v4l2_subdev *sd,
 		&tevr_sensor_table[tevr->selected_sensor];
 	int i;
 
-	if (fie->pad != 0)
-		return -EINVAL;
-
 	dev_dbg(sd->dev, "%s() index [%u]\n", __func__, fie->index);
 
 	u32 code = tevr_get_format_code(tevr, fie->code);
@@ -643,6 +698,20 @@ static int tevr_enum_frame_interval(struct v4l2_subdev *sd,
 	return -EINVAL;
 }
 
+/* both pictures have the same format */
+static void tevr_propagate_fmt(struct v4l2_subdev_state *state,
+			       const struct v4l2_mbus_framefmt *fmt)
+{
+	struct v4l2_subdev_route *route;
+
+	for_each_active_route(&state->routing, route) {
+		*v4l2_subdev_state_get_format(state, route->sink_pad,
+					      route->sink_stream) = *fmt;
+		*v4l2_subdev_state_get_format(state, route->source_pad,
+					      route->source_stream) = *fmt;
+	}
+}
+
 static int tevr_set_pad_format(struct v4l2_subdev *sd,
 			       struct v4l2_subdev_state *state,
 			       struct v4l2_subdev_format *fmt)
@@ -652,9 +721,6 @@ static int tevr_set_pad_format(struct v4l2_subdev *sd,
 		&tevr_sensor_table[tevr->selected_sensor];
 	struct v4l2_mbus_framefmt *format;
 	int i;
-
-	if (fmt->pad != 0)
-		return -EINVAL;
 
 	dev_dbg(sd->dev, "%s()\n", __func__);
 
@@ -681,9 +747,9 @@ static int tevr_set_pad_format(struct v4l2_subdev *sd,
 		V4L2_MAP_XFER_FUNC_DEFAULT(fmt->format.colorspace);
 	memset(fmt->format.reserved, 0, sizeof(fmt->format.reserved));
 
-	format = v4l2_subdev_state_get_format(state, fmt->pad);
-
-	memmove(format, &fmt->format, sizeof(struct v4l2_mbus_framefmt));
+	tevr_propagate_fmt(state, &fmt->format);
+	format = v4l2_subdev_state_get_format(state, TEVR_PAD_SRC,
+					      TEVR_STREAM_IMG);
 
 	if (fmt->which == V4L2_SUBDEV_FORMAT_ACTIVE) {
 		tevr->selected_mode = i;
@@ -790,6 +856,7 @@ static int tevr_get_frame_desc(struct v4l2_subdev *sub_dev, unsigned int pad,
 			       struct v4l2_mbus_frame_desc *fd)
 {
 	struct tevr *tevr = to_tevr(sub_dev);
+	struct v4l2_subdev_state *state;
 	u32 code;
 
 	if (pad != 0 || !fd)
@@ -830,10 +897,40 @@ static int tevr_get_frame_desc(struct v4l2_subdev *sub_dev, unsigned int pad,
 	fd->type = V4L2_MBUS_FRAME_DESC_TYPE_CSI2;
 	fd->entry[0].flags = 0;
 	fd->entry[0].pixelcode = tevr->fmt.code;
-	fd->entry[0].stream = 0;
+	fd->entry[0].stream = TEVR_STREAM_IMG;
 	fd->entry[0].bus.csi2.vc = 0;
 	fd->entry[0].bus.csi2.dt = code;
 	fd->num_entries = 1;
+
+	/* LI-HDR: the short exposure goes on virtual channel 1 */
+	state = v4l2_subdev_lock_and_get_active_state(sub_dev);
+	if (tevr_li_hdr(state)) {
+		fd->entry[1] = fd->entry[0];
+		fd->entry[1].stream = TEVR_STREAM_IMG_SHORT;
+		fd->entry[1].bus.csi2.vc = 1;
+		fd->num_entries = 2;
+	}
+	v4l2_subdev_unlock_state(state);
+
+	return 0;
+}
+
+static int tevr_set_routing(struct v4l2_subdev *sd,
+			    struct v4l2_subdev_state *state,
+			    enum v4l2_subdev_format_whence which,
+			    struct v4l2_subdev_krouting *routing)
+{
+	struct v4l2_mbus_framefmt fmt =
+		*v4l2_subdev_state_get_format(state, TEVR_PAD_SRC,
+					      TEVR_STREAM_IMG);
+	int ret;
+
+	ret = v4l2_subdev_set_routing(sd, state, routing);
+	if (ret)
+		return ret;
+
+	/* new routes start without a format: give them the current one */
+	tevr_propagate_fmt(state, &fmt);
 
 	return 0;
 }
@@ -860,6 +957,28 @@ static int tevr_init_state(struct v4l2_subdev *sd,
 			.height = sensor->res_list[0].height,
 		},
 	};
+	struct v4l2_subdev_route routes[TEVR_STREAM_NUM] = {
+		{
+			.sink_pad = TEVR_PAD_IMG,
+			.source_pad = TEVR_PAD_SRC,
+			.source_stream = TEVR_STREAM_IMG,
+			.flags = V4L2_SUBDEV_ROUTE_FL_ACTIVE,
+		}, {
+			/* LI-HDR short exposure, off by default */
+			.sink_pad = TEVR_PAD_IMG_SHORT,
+			.source_pad = TEVR_PAD_SRC,
+			.source_stream = TEVR_STREAM_IMG_SHORT,
+		},
+	};
+	struct v4l2_subdev_krouting routing = {
+		.num_routes = ARRAY_SIZE(routes),
+		.routes = routes,
+	};
+	int ret;
+
+	ret = v4l2_subdev_set_routing(sd, state, &routing);
+	if (ret)
+		return ret;
 
 	tevr_set_pad_format(sd, state, &fmt);
 
@@ -874,7 +993,7 @@ static const struct v4l2_subdev_core_ops tevr_core_ops = {
 };
 
 static const struct v4l2_subdev_video_ops tevr_video_ops = {
-	.s_stream = tevr_set_stream,
+	.s_stream = v4l2_subdev_s_stream_helper,
 };
 
 static const struct v4l2_subdev_pad_ops tevr_pad_ops = {
@@ -887,6 +1006,9 @@ static const struct v4l2_subdev_pad_ops tevr_pad_ops = {
 	.get_frame_interval = tevr_get_frame_interval,
 	.set_frame_interval = tevr_set_frame_interval,
 	.get_frame_desc = tevr_get_frame_desc,
+	.set_routing = tevr_set_routing,
+	.enable_streams = tevr_enable_streams,
+	.disable_streams = tevr_disable_streams,
 };
 
 static const struct v4l2_subdev_ops tevr_subdev_ops = {
@@ -1421,6 +1543,9 @@ static int tevr_init_controls(struct tevr *tevr)
 	ret = v4l2_fwnode_device_parse(&client->dev, &props);
 	if (ret)
 		goto error;
+	/* libcamera needs the control: a TEVR module is an external camera */
+	if (props.orientation == V4L2_FWNODE_PROPERTY_UNSET)
+		props.orientation = V4L2_FWNODE_ORIENTATION_EXTERNAL;
 
 	ret = v4l2_ctrl_new_fwnode_properties(ctrl_hdlr, &tevr_ctrl_ops,
 					      &props);
@@ -1938,14 +2063,19 @@ static int tevr_probe(struct i2c_client *client)
 	/* Initialize subdev */
 	tevr->sd.internal_ops = &tevr_internal_ops;
 	tevr->sd.flags |= V4L2_SUBDEV_FL_HAS_DEVNODE |
-			  V4L2_SUBDEV_FL_HAS_EVENTS;
+			  V4L2_SUBDEV_FL_HAS_EVENTS | V4L2_SUBDEV_FL_STREAMS;
 	tevr->sd.entity.ops = &tevr_media_entity_ops;
 	tevr->sd.entity.function = MEDIA_ENT_F_CAM_SENSOR;
 
 	/* Initialize source pad */
-	tevr->pad.flags = MEDIA_PAD_FL_SOURCE;
+	tevr->pads[TEVR_PAD_SRC].flags = MEDIA_PAD_FL_SOURCE;
+	tevr->pads[TEVR_PAD_IMG].flags = MEDIA_PAD_FL_SINK |
+					 MEDIA_PAD_FL_INTERNAL;
+	tevr->pads[TEVR_PAD_IMG_SHORT].flags = MEDIA_PAD_FL_SINK |
+					       MEDIA_PAD_FL_INTERNAL;
 
-	ret = media_entity_pads_init(&tevr->sd.entity, 1, &tevr->pad);
+	ret = media_entity_pads_init(&tevr->sd.entity, TEVR_PAD_NUM,
+				     tevr->pads);
 	if (ret) {
 		dev_err_probe(dev, ret, "failed to init entity pads\n");
 		goto error_handler_free;
