@@ -300,6 +300,7 @@ struct tevr {
 	struct v4l2_ctrl *bsl;
 	struct v4l2_ctrl *fps;
 	struct v4l2_ctrl *sensor_id;
+	struct v4l2_ctrl *hdr_mode;
 };
 
 static inline struct tevr *to_tevr(struct v4l2_subdev *_sd)
@@ -505,10 +506,14 @@ static int tevr_start_streaming(struct tevr *tevr,
 			 .res_list[tevr->selected_mode];
 	int ret;
 
-	/* turn LI-HDR on or off; before the size writes */
+	/* the short picture only exists in LI-HDR */
+	if (tevr_li_hdr(state) &&
+	    tevr->hdr_mode->val != TEVR_IMAGE_MODE_LI_HDR)
+		return -EINVAL;
+
+	/* set the HDR mode; before the size writes */
 	ret = cci_write(tevr->regmap, TEVR_REG_IMAGE_MODES,
-			tevr_li_hdr(state) ? TEVR_IMAGE_MODE_LI_HDR :
-					     TEVR_IMAGE_MODE_NORMAL, NULL);
+			tevr->hdr_mode->val, NULL);
 	if (ret)
 		return ret;
 
@@ -560,6 +565,7 @@ static int tevr_start_streaming(struct tevr *tevr,
 	/* vflip and hflip cannot change during streaming */
 	__v4l2_ctrl_grab(tevr->vflip, true);
 	__v4l2_ctrl_grab(tevr->hflip, true);
+	__v4l2_ctrl_grab(tevr->hdr_mode, true);
 
 	return 0;
 }
@@ -577,6 +583,7 @@ static void tevr_stop_streaming(struct tevr *tevr)
 
 	__v4l2_ctrl_grab(tevr->vflip, false);
 	__v4l2_ctrl_grab(tevr->hflip, false);
+	__v4l2_ctrl_grab(tevr->hdr_mode, false);
 }
 
 static int tevr_enable_streams(struct v4l2_subdev *sd,
@@ -1191,6 +1198,9 @@ static int tevr_set_ctrl(struct v4l2_ctrl *ctrl)
 		dev_dbg(&client->dev,
 				"V4L2_CID_TEVR_FPS set to %d\n", ctrl->val);
 		break;
+	case V4L2_CID_HDR_SENSOR_MODE:
+		/* sent to the MCU at stream start */
+		break;
 	default:
 		dev_err(&client->dev,
 			 "ctrl(id:0x%x,val:0x%x) is not handled\n", ctrl->id,
@@ -1225,6 +1235,12 @@ static struct v4l2_ctrl_config tevr_fps = {
 	.max = 60,
 	.step = 1,
 	.def = 60,
+};
+
+static const char *const tevr_hdr_mode_menu[] = {
+	"Normal",
+	"LI-HDR",
+	"eDR",
 };
 
 static struct v4l2_ctrl_config tevr_sensor_id = {
@@ -1539,6 +1555,16 @@ static int tevr_init_controls(struct tevr *tevr)
 	}
 	tevr->sensor_id->default_value = tevr->sensor_id->maximum =
 		tevr->sensor_id->minimum = tevr->chip_id;
+
+	tevr->hdr_mode = v4l2_ctrl_new_std_menu_items(ctrl_hdlr, &tevr_ctrl_ops,
+				V4L2_CID_HDR_SENSOR_MODE,
+				ARRAY_SIZE(tevr_hdr_mode_menu) - 1, 0,
+				TEVR_IMAGE_MODE_NORMAL, tevr_hdr_mode_menu);
+	if (ctrl_hdlr->error) {
+		ret = ctrl_hdlr->error;
+		dev_err(&client->dev, "hdr mode ctrl init error (%d)\n", ret);
+		goto error;
+	}
 
 	ret = v4l2_fwnode_device_parse(&client->dev, &props);
 	if (ret)
