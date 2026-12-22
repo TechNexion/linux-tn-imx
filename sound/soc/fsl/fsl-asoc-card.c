@@ -251,6 +251,24 @@ static int fsl_asoc_card_hw_params(struct snd_pcm_substream *substream,
 		}
 	}
 
+	if (priv->card_type == CARD_WM8960 && priv->is_codec_master) {
+		unsigned int slot_width = params_width(params);
+
+		if (priv->sample_rate == 8000 &&
+			priv->sample_format == SNDRV_PCM_FORMAT_S16_LE)
+			slot_width = 32;
+
+		dev_dbg(dev, "wm8960 set cpu_dai tdm slot_width=%u (rate=%u)\n",
+			 slot_width, priv->sample_rate);
+
+		ret = snd_soc_dai_set_tdm_slot(snd_soc_rtd_to_cpu(rtd, 0),
+						0x3, 0x3, 2, slot_width);
+		if (ret && ret != -ENOTSUPP) {
+			dev_err(dev, "failed to set TDM slot for cpu dai\n");
+			goto fail;
+		}
+	}
+
 	/* Specific configuration for PLL */
 	for_each_rtd_codec_dais(rtd, codec_idx, codec_dai) {
 		codec_priv = &priv->codec_priv[codec_idx];

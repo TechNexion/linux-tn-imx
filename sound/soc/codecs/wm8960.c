@@ -848,6 +848,15 @@ static int wm8960_hw_params(struct snd_pcm_substream *substream,
 	if (params_channels(params) == 1)
 		wm8960->bclk *= 2;
 
+	/*
+	 * Use a 64fs BCLK for 8 kHz, 16-bit audio in codec
+	 * master mode to avoid an unsupported BCLK divider.
+	 */
+	if ((iface & BIT(6)) &&
+		params_rate(params) == 8000 &&
+		params_width(params) == 16)
+		wm8960->bclk = params_rate(params) * 64;
+
 	/* bit size */
 	switch (params_width(params)) {
 	case 16:
