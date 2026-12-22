@@ -327,7 +327,7 @@ SOC_SINGLE_TLV("Right Output Mixer RINPUT3 Volume",
 SOC_ENUM("ADC Data Output Select", wm8960_enum[6]),
 SOC_ENUM("DAC Mono Mix", wm8960_enum[7]),
 SOC_ENUM("DAC Filter Characteristics", wm8960_enum[8]),
-SOC_ENUM("DAC Channel swap", wm8960_enum[8]),
+SOC_ENUM("DAC Channel swap", wm8960_enum[9]),
 };
 
 static const struct snd_kcontrol_new wm8960_lin_boost[] = {
